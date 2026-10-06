@@ -1,0 +1,15 @@
+এই build-এ দুইটি সমস্যা ঠিক করা হয়েছে:
+
+1. Translation
+- Google-এর পুরোনো translate.goog proxy page আর ব্যবহার করা হয় না।
+- ১ অক্টোবর ২০২৬ থেকে Google Website Translator widget unsupported হওয়ায় current GTranslate dropdown integration ব্যবহার করা হয়েছে।
+- Visitor একই srrejvi.com page-এর ভিতর language select করবে।
+- Translation active থাকলে internal page change full reload হয়, যাতে translated language নতুন page-এও ঠিকভাবে apply হয়।
+
+2. Dark mode
+- CTA/light panel-এ white text অদৃশ্য হওয়ার সমস্যা ঠিক করা হয়েছে।
+- Dark tint, surface, muted text, borders, buttons ও visitor panel contrast উন্নত করা হয়েছে।
+- Dark header/footer-এ SR_Rejvi logo readable রাখার জন্য light backdrop যোগ হয়েছে।
+- Special-event cards dark-theme safe করা হয়েছে।
+
+Deploy-এর পর Ctrl+Shift+R করুন। প্রয়োজন হলে browser site data/cache clear করে একবার reload করুন।
