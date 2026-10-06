@@ -22,6 +22,20 @@ const requestOrigins=req=>{
 };
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const validEmail=x=>typeof x==='string'&&x.length<255&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
+const translationLanguages=new Set(['bn','en','ms','hi','ur','ar','es','fr','de','it','pt','zh-CN','ja','ko','ru','tr','id','th','vi','ta','te','ne','si','fa','nl','pl','uk']);
+const translationCache=new Map();
+async function translateText(text,lang){
+ const key=lang+'\0'+text;if(translationCache.has(key))return translationCache.get(key);
+ const query=new URLSearchParams({client:'gtx',sl:'en',tl:lang,dt:'t',q:text});
+ let translated='';
+ try{const r=await fetch('https://translate.googleapis.com/translate_a/single?'+query,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'Mozilla/5.0 RejviPortfolio/1.0'}});if(r.ok){const j=await r.json();translated=(j?.[0]||[]).map(x=>x?.[0]||'').join('');}}
+ catch{}
+ if(!translated){try{const q=new URLSearchParams({q:text,langpair:`en|${lang}`});const r=await fetch('https://api.mymemory.translated.net/get?'+q,{signal:AbortSignal.timeout(12000)});if(r.ok){const j=await r.json();translated=String(j?.responseData?.translatedText||'');}}catch{}}
+ if(!translated)throw Error('Translation service is temporarily unavailable. Please try again shortly.');
+ translationCache.set(key,translated);if(translationCache.size>2500)translationCache.delete(translationCache.keys().next().value);return translated;
+}
+async function translateMany(texts,lang){const out=new Array(texts.length),workers=Array.from({length:Math.min(6,texts.length)},async(_,worker)=>{for(let i=worker;i<texts.length;i+=Math.min(6,texts.length))out[i]=await translateText(texts[i],lang);});await Promise.all(workers);return out;}
+
 function limit(key,max,ms){const now=Date.now();db.prepare('DELETE FROM limits WHERE expires<?').run(now);const r=db.prepare('SELECT * FROM limits WHERE key=?').get(key);if(r&&r.count>=max)fail(429,'Too many attempts. Please try again later.');if(r)db.prepare('UPDATE limits SET count=count+1 WHERE key=?').run(key);else db.prepare('INSERT INTO limits VALUES(?,1,?)').run(key,now+ms);}
 async function body(req){let n=0,chunks=[];for await(const c of req){n+=c.length;if(n>4*1024*1024)fail(413,'Request too large.');chunks.push(c);}try{return JSON.parse(Buffer.concat(chunks).toString());}catch{fail(400,'Invalid JSON.');}}
 const server=http.createServer(async(req,res)=>{
@@ -43,6 +57,7 @@ const server=http.createServer(async(req,res)=>{
  const auth=()=>{if(!session)fail(401,'Please sign in.');if(mutation&&req.headers['x-csrf-token']!==session.csrf)fail(403,'Session verification failed. Reload and retry.');const next=Date.now()+SESSION_IDLE_MS;db.prepare('UPDATE sessions SET expires=? WHERE token=?').run(next,session.token);session.expires=next;res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`);};
  const ip=process.env.TRUST_PROXY==='1'?String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').at(-1).trim():req.socket.remoteAddress;
  if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
+ if(path==='/api/translate'&&req.method==='POST'){limit('translate:'+ip,45,3600e3);const b=await body(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,e.message||'Translation service is unavailable.');}}
  if(path==='/api/content'&&req.method==='GET'){const c=getContent();c.projects=c.projects.filter(p=>p.published);c.pages=c.pages.filter(p=>p.visible);return send(200,c);}
  if(path==='/api/visit'&&req.method==='POST'){limit('visit:'+ip,180,3600e3);let id=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('sitevisitor='))?.slice(12)||'';if(!/^[a-f0-9]{48}$/.test(id)){id=randomBytes(24).toString('hex');res.setHeader('Set-Cookie',`sitevisitor=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${production?'; Secure':''}`);}recordVisit(digest(id));return send(201,{ok:true});}
  if(path==='/api/subscribe'&&req.method==='POST'){limit('subscribe:'+ip,10,3600e3);const b=await body(req);if(!validEmail(b.email))fail(400,'Enter a valid email address.');addSubscriber(b.email);return send(201,{ok:true});}

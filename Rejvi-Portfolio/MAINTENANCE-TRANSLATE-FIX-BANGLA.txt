@@ -1,0 +1,8 @@
+Update summary:
+- Admin > Appearance > Maintenance mode: ON/OFF toggle, heading, message, note.
+- Maintenance mode affects public site only; /admin remains usable.
+- Translation no longer depends on the external GTranslate widget.
+- Public browser sends visible text to /api/translate; Render server translates it and returns the translated text to the same srrejvi.com page.
+- Translation tries Google translation first and MyMemory as fallback.
+- Selected language is remembered in the browser and reapplied after page navigation.
+- Service worker cache bumped to v11.
