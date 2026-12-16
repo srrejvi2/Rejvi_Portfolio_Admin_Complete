@@ -1,16 +1,58 @@
-const CACHE='rejvi-portfolio-v11';
+const CACHE='rejvi-portfolio-v12';
 const SHELL=['/','/style.css','/app.js','/shared.js','/theme.css','/favicon.png','/brand/SR_Rejvi_logo.png'];
-self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).catch(()=>{}));self.skipWaiting();});
-self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
-async function staleWhileRevalidate(request,fallback){
- const cache=await caches.open(CACHE),cached=await cache.match(request)||fallback&&await cache.match(fallback);
- const fresh=fetch(request).then(async response=>{if(response&&response.ok)await cache.put(request,response.clone());return response;}).catch(()=>null);
- if(cached){fresh.then(()=>{});return cached;}
- return await fresh||new Response('Offline',{status:503,headers:{'Content-Type':'text/plain'}});
+const PUBLIC_DATA=['/api/content','/api/articles'];
+
+self.addEventListener('install',event=>{
+ event.waitUntil((async()=>{
+  try{
+   const cache=await caches.open(CACHE);
+   // The journal can be disabled. One missing response must not cancel the whole shell.
+   await Promise.allSettled([...SHELL,...PUBLIC_DATA].map(path=>cache.add(path)));
+  }catch{} // Browsing should still work when local cache storage is unavailable.
+  await self.skipWaiting();
+ })());
+});
+self.addEventListener('activate',event=>{
+ event.waitUntil((async()=>{
+  try{
+   const keys=await caches.keys();
+   await Promise.all(keys.filter(k=>/^rejvi-portfolio-v\d+$/.test(k)&&k!==CACHE).map(k=>caches.delete(k)));
+  }catch{}
+  await self.clients.claim();
+ })());
+});
+
+// Prefer the live response after an edit. Keep a public copy for offline visits
+// and a slow server wake-up, but never substitute HTML for a file or API.
+function publicResponse(event,path,page){
+ const network=fetch(event.request).catch(()=>null);
+ event.waitUntil(network.then(response=>{
+  if(response?.status!==200||response.redirected)return;
+  const copy=response.clone();
+  return caches.open(CACHE).then(cache=>cache.put(path,copy));
+ }).catch(()=>{}));
+ return (async()=>{
+  let timer;
+  const first=await Promise.race([network,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500);})]);
+  clearTimeout(timer);
+  if(first)return first;
+  try{
+   const cache=await caches.open(CACHE);
+   const saved=await cache.match(path)||(page&&await cache.match('/'));
+   if(saved)return saved;
+  }catch{}
+  return await network||new Response('Offline',{status:503,headers:{'Content-Type':'text/plain'}});
+ })();
 }
+
 self.addEventListener('fetch',event=>{
- const req=event.request;if(req.method!=='GET')return;const url=new URL(req.url);if(url.origin!==location.origin)return;
- if(req.mode==='navigate'){event.respondWith(staleWhileRevalidate(req,'/'));return;}
- if(url.pathname==='/api/content'||url.pathname==='/api/articles'){event.respondWith(staleWhileRevalidate(req));return;}
- if(SHELL.includes(url.pathname)||['script','style','image','font'].includes(req.destination)){event.respondWith(staleWhileRevalidate(req));}
+ const req=event.request,url=new URL(req.url),path=url.pathname;
+ if(req.method!=='GET'||url.origin!==location.origin)return;
+ // Never cache studio pages, private requests or document downloads.
+ if(/^\/(?:admin(?:[/.]|$)|api(?:\/|$)|documents(?:\/|$)|uploads(?:\/|$))/.test(path)&&!PUBLIC_DATA.includes(path))return;
+ const page=req.mode==='navigate'&&/^\/(?:[a-z0-9-]+|(?:articles|projects)\/[\w-]+)?$/.test(path);
+ const asset=['image','font'].includes(req.destination)&&/^\/(?:brand|article-media|fonts)\//.test(path);
+ if(page||asset||SHELL.includes(path)||PUBLIC_DATA.includes(path)){
+  event.respondWith(publicResponse(event,path,page));
+ }
 });
