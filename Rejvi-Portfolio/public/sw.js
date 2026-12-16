@@ -1,5 +1,5 @@
-const CACHE='rejvi-portfolio-v12';
-const SHELL=['/','/style.css','/app.js','/shared.js','/theme.css','/favicon.png','/brand/SR_Rejvi_logo.png'];
+const CACHE='rejvi-portfolio-v15';
+const SHELL=['/catalog.js','/academic.js','/cases.js','/tools.js','/qr.js','/engravings.js','/classic.css','/academic.css','/cases.css','/tools.css','/dm-sans.woff2','/newsreader.woff2','/newsreader-italic.woff2','/manifest.webmanifest','/','/style.css','/app.js','/shared.js','/theme.css','/favicon.png','/brand/SR_Rejvi_logo.png'];
 const PUBLIC_DATA=['/api/content','/api/articles'];
 
 self.addEventListener('install',event=>{
@@ -47,7 +47,7 @@ function publicResponse(event,path,page){
 
 self.addEventListener('fetch',event=>{
  const req=event.request,url=new URL(req.url),path=url.pathname;
- if(req.method!=='GET'||url.origin!==location.origin)return;
+ if(url.searchParams.has('studio-preview')||req.method!=='GET'||url.origin!==location.origin)return;
  // Never cache studio pages, private requests or document downloads.
  if(/^\/(?:admin(?:[/.]|$)|api(?:\/|$)|documents(?:\/|$)|uploads(?:\/|$))/.test(path)&&!PUBLIC_DATA.includes(path))return;
  const page=req.mode==='navigate'&&/^\/(?:[a-z0-9-]+|(?:articles|projects)\/[\w-]+)?$/.test(path);

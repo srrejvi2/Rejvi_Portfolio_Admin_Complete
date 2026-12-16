@@ -1,0 +1,126 @@
+body:has(dialog.portfolio-tool[open]) { overflow:hidden }
+.portfolio-tool {
+  --tool-muted:var(--muted,#536268);
+  --tool-focus:color-mix(in srgb,var(--accent) 10%,var(--surface,var(--bg)));
+  box-sizing:border-box;
+  margin:auto;
+  width:min(38rem,calc(100vw - 2rem));
+  max-width:100%;
+  max-height:calc(100dvh - 2rem);
+  padding:0;
+  border:1px solid var(--line);
+  border-radius:5px;
+  background:var(--surface,var(--bg));
+  color:var(--ink);
+  font:1rem/1.55 "Noto Sans Bengali",var(--body,system-ui,sans-serif);
+  overflow-wrap:anywhere;
+  box-shadow:0 1.5rem 5rem #071b2426;
+}
+.portfolio-tool[open] { display:flex; flex-direction:column }
+.portfolio-tool::backdrop { background:rgb(8 24 31 / 46%) }
+.portfolio-tool :is(button,input) { appearance:none; background:none; border:0; color:inherit; font:inherit; margin:0; padding:0 }
+.portfolio-tool button { cursor:pointer }
+.portfolio-tool p { color:inherit; font:inherit; line-height:inherit; margin:0 }
+.portfolio-tool input:focus { outline:0; box-shadow:none }
+.portfolio-tool input::placeholder { color:var(--tool-muted); opacity:1 }
+.portfolio-tool :is(a,button):focus-visible { outline:2px solid currentColor; outline-offset:2px }
+.tool-head,.tool-hints,.tool-form,.tool-suggestions {
+  display:flex;
+  align-items:center;
+  gap:1rem;
+  flex-shrink:0;
+  padding-inline:1.35rem;
+}
+.tool-head { justify-content:space-between; padding-block:.85rem; border-bottom:1px solid var(--line) }
+.tool-head h2 { margin:0; color:inherit; font:500 1.85rem/1.15 var(--heading,Georgia,serif); letter-spacing:-.025em }
+.tool-head button { width:2.625rem; height:2.625rem; font:1.6rem/1 var(--body,sans-serif); color:var(--tool-muted) }
+.tool-head button:hover,.tool-form button:hover { color:inherit }
+.portfolio-tool .tool-query {
+  flex-shrink:0; padding:1rem 1.35rem; width:100%;
+  border-bottom:1px solid var(--line); border-radius:0;
+}
+.portfolio-tool .tool-query:focus { border-color:var(--accent) }
+#tool-options,.tool-log { position:relative; min-height:5rem; max-height:min(48dvh,25rem); overflow:auto; overscroll-behavior:contain }
+#tool-options { padding:.5rem }
+#tool-options [role=option] {
+  display:flex; align-items:center; justify-content:space-between; width:100%;
+  text-align:left; gap:1rem; padding:.75rem .85rem; color:inherit; text-decoration:none;
+}
+#tool-options small { color:var(--tool-muted); font-size:.79rem; flex:none }
+#tool-options [aria-selected=true] { background:var(--tool-focus); color:var(--accent); box-shadow:inset 2px 0 var(--accent) }
+#tool-options [role=option]:hover span { text-decoration:underline; text-underline-offset:.2em }
+#tool-options .tool-empty { padding:.85rem; color:var(--tool-muted) }
+.tool-hints { font-size:.8rem; padding-block:.75rem; border-top:1px solid var(--line); color:var(--tool-muted) }
+.tool-log { padding:1.25rem 1.35rem; line-height:1.65 }
+.tool-log p { white-space:pre-line; color:var(--tool-muted) }
+.tool-log strong { display:block; margin-bottom:.2rem; font-weight:600 }
+.tool-log .tool-question { margin:1.25rem 0 .75rem; padding-top:1rem; border-top:1px solid var(--line); color:var(--accent); font-weight:600 }
+.tool-log a { display:block; width:fit-content; margin-top:.45rem; color:var(--accent); text-decoration:underline; text-underline-offset:.23em }
+.tool-suggestions { flex-wrap:wrap; gap:0 1rem; padding-block:0 .65rem }
+.tool-suggestions button { color:var(--accent); font-size:.875rem; line-height:2.5 }
+.tool-suggestions button:hover { text-decoration:underline; text-underline-offset:.25em }
+.tool-form { padding-block:.8rem; border-top:1px solid var(--line); gap:.75rem }
+.tool-form:focus-within { border-color:var(--accent) }
+.tool-form input { flex:1; min-width:0; height:2.5rem }
+.tool-form button { color:var(--accent); font-weight:600; min-height:2.5rem }
+.tool-terminal {
+  --tool-muted:#c1d2d1; --line:#476068; --accent:#a0e9d0;
+  background:#112c34; color:#faf8f1; color-scheme:dark;
+}
+.tool-terminal :is(.tool-log,.tool-form,.tool-suggestions) { font-family:ui-monospace,Consolas,monospace; font-size:.91rem }
+.tool-terminal .tool-log p { white-space:pre-wrap }
+.tool-terminal .tool-form input { font-size:1rem }
+.tool-qr { width:min(25rem,calc(100vw - 2rem)) }
+.tool-share { padding:1.5rem; text-align:center; overflow:auto }
+.tool-share svg { margin:auto; display:block; max-width:100%; height:auto }
+.tool-share p { margin:1rem 0; user-select:all; font-size:.94rem }
+.tool-share .button { color:var(--accent); padding:.65rem 1rem; border:1px solid var(--line) }
+.tool-share [role=status] { display:block; margin-top:.4rem; color:var(--tool-muted); font-size:.85rem }
+
+.gh-page { padding-block:clamp(3rem,6vw,6rem) clamp(4rem,8vw,8rem); overflow-wrap:anywhere }
+.gh-page a { color:var(--accent); text-underline-offset:.25em; text-decoration-thickness:1px }
+.gh-page a:hover { text-decoration:underline }
+.gh-page :is(h1,h2) { font:500 clamp(2rem,3.2vw,3rem)/1.12 "Noto Sans Bengali",var(--heading,Georgia,serif); margin:0; letter-spacing:-.028em; text-wrap:balance }
+.gh-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:1.5rem }
+.gh-label { display:block; color:var(--accent); font-size:.78rem; font-weight:600; letter-spacing:.14em; text-transform:uppercase; margin-bottom:1rem }
+.gh-heading h1 { font-size:clamp(3rem,7.2vw,6.3rem); letter-spacing:-.045em }
+.gh-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 clamp(2rem,5vw,5rem) }
+.gh-group,.gh-message { margin-top:clamp(2rem,5vw,4rem); border-top:1px solid var(--line); padding-top:1.6rem }
+.gh-page .gh-caption,.gh-page small,.gh-page time { color:var(--muted); font-size:.88rem; font-variant-numeric:tabular-nums; line-height:1.5 }
+.gh-caption { margin:1rem 0 0 }
+.gh-page [data-github-summary] > .gh-caption { margin-top:2rem }
+.gh-page :is(ul,ol) { list-style:none; padding:0; margin:1.25rem 0 0 }
+.gh-page ul li { display:flex; align-items:baseline; gap:.3rem 1rem; justify-content:space-between; flex-wrap:wrap; padding:.85rem 0; border-bottom:1px solid var(--line) }
+.gh-page li > a { flex:1 1 auto }
+.gh-page code { font-size:.83em; margin-right:.4rem }
+.gh-page .gh-languages li { display:grid; grid-template-columns:minmax(6rem,1fr) 2fr 2ch; align-items:center; font-variant-numeric:tabular-nums; border:0; padding-block:.55rem }
+.gh-page meter { width:100%; border:0; background:transparent; accent-color:var(--accent) }
+.gh-page meter::-webkit-meter-bar { border:0; border-radius:0; background:var(--line) }
+.gh-page meter::-webkit-meter-optimum-value { background:var(--accent) }
+.gh-page meter::-moz-meter-bar { background:var(--accent) }
+.gh-calendar { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; font-size:.86rem; font-variant-numeric:tabular-nums; text-align:center }
+.gh-key { display:flex; align-items:center; justify-content:flex-end; margin-top:.6rem; gap:4px; color:var(--muted); font-size:.8rem }
+.gh-key span { width:1.75rem; text-align:center }
+.gh-key span:first-child { margin-left:.4rem }
+.gh-calendar li { padding-block:.48rem }
+.gh-calendar li,.gh-key span { background:color-mix(in srgb,var(--line) 55%,transparent); color:var(--muted) }
+:is(.gh-calendar,.gh-key) [data-level="1"] { color:var(--ink); background:color-mix(in srgb,var(--accent) 24%,var(--bg)) }
+:is(.gh-calendar,.gh-key) [data-level="2"] { color:#fff; background:#38766a }
+:is(.gh-calendar,.gh-key) [data-level="3"] { color:#fff; background:#03463a }
+@media(max-width:760px) {
+  .gh-columns { grid-template-columns:minmax(0,1fr) }
+  .gh-page ul:not(.gh-languages) li { display:grid; justify-content:start }
+}
+@media(max-width:420px) {
+  .tool-head,.tool-hints,.tool-form,.tool-log,.tool-suggestions,.portfolio-tool .tool-query { padding-inline:1rem }
+  .tool-suggestions { gap:0 .75rem }
+  .tool-suggestions button { font-size:.8rem }
+  .tool-hints { gap:.75rem; font-size:.72rem }
+}
+@media(max-height:500px) {
+  .tool-suggestions,.tool-hints { display:none }
+  .tool-head,.tool-form { padding-block:.3rem }
+}
+@media(forced-colors:active) {
+  #tool-options [aria-selected=true] { outline:2px solid Highlight }
+}

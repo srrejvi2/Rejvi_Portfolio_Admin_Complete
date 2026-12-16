@@ -1,48 +1,69 @@
+import {getGitHub} from './github.mjs';
+import {metadata,sitemap} from './publication.mjs';
+import {forReaders,available,editions} from './public/catalog.js';
+import {origins, clientAddress, reserve, getSession, verifySession, sessionCookie, SESSION_IDLE_MS, handleSecurity} from './security.mjs';
 import {upgrade} from './defaults.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
-import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
-import {db,root,dataDir,getContent,withStorageRequest,flushState,listMedia,saveMedia,removeMedia,remoteStorage,recordVisit,addSubscriber,removeSubscriber,listSubscribers,analyticsSummary} from './db.mjs';
+import {randomBytes,createHash} from 'node:crypto';
+import {db,root,dataDir,getContent,withStorageRequest,flushState,listMedia,saveMedia,removeMedia,remoteStorage,addSubscriber,removeSubscriber,listSubscribers} from './db.mjs';
+import {analyticsSummary,flushMetrics,handleMetrics} from './metrics.mjs';
 import {validate,fail} from './validate.mjs';
 import {handleArticles} from './articles.mjs';
 const port=Number(process.env.PORT||3000), production=process.env.NODE_ENV==='production';
-const SESSION_IDLE_MS=30*60e3;
-const normalizeOrigin=value=>{
- const raw=String(value||'').trim().replace(/^['"]|['"]$/g,'').replace(/\/+$/,'');
- if(!raw)return '';
- try{return new URL(raw).origin;}catch{return raw;}
-};
-const configuredOrigins=new Set(String(process.env.APP_ORIGIN||`http://localhost:${port}`).split(',').map(normalizeOrigin).filter(Boolean));
-const canonicalOrigin=[...configuredOrigins][0]||`http://localhost:${port}`;
-if(production && (![...configuredOrigins].length||[...configuredOrigins].some(x=>!/^https:\/\/[^/]+$/.test(x)))) throw Error('Production requires APP_ORIGIN=https://your-domain (comma-separate multiple origins if needed)');
-const requestOrigins=req=>{
- const proto=String(req.headers['x-forwarded-proto']||'').split(',')[0].trim().toLowerCase()||(req.socket.encrypted?'https':'http');
- const hosts=[req.headers.host,...String(req.headers['x-forwarded-host']||'').split(',')].map(x=>String(x||'').trim()).filter(Boolean);
- return new Set(hosts.map(host=>normalizeOrigin(`${proto}://${host}`)).filter(Boolean));
-};
+const configuredOrigins=origins(port);
+const canonicalOrigin=configuredOrigins.has('https://srrejvi.com')?'https://srrejvi.com':[...configuredOrigins][0];
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const validEmail=x=>typeof x==='string'&&x.length<255&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
 const translationLanguages=new Set(['bn','en','ms','hi','ur','ar','es','fr','de','it','pt','zh-CN','ja','ko','ru','tr','id','th','vi','ta','te','ne','si','fa','nl','pl','uk']);
 const translationCache=new Map();
-async function translateText(text,lang){
+async function translateText(text,lang,signal){
  const key=lang+'\0'+text;if(translationCache.has(key))return translationCache.get(key);
  const query=new URLSearchParams({client:'gtx',sl:'en',tl:lang,dt:'t',q:text});
  let translated='';
- try{const r=await fetch('https://translate.googleapis.com/translate_a/single?'+query,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'Mozilla/5.0 RejviPortfolio/1.0'}});if(r.ok){const j=await r.json();translated=(j?.[0]||[]).map(x=>x?.[0]||'').join('');}}
+ try{const r=await fetch('https://translate.googleapis.com/translate_a/single?'+query,{signal:AbortSignal.any([signal,AbortSignal.timeout(8000)]),headers:{'User-Agent':'Mozilla/5.0 RejviPortfolio/1.0'}});if(r.ok){const j=await r.json();translated=(j?.[0]||[]).map(x=>x?.[0]||'').join('');}}
  catch{}
- if(!translated){try{const q=new URLSearchParams({q:text,langpair:`en|${lang}`});const r=await fetch('https://api.mymemory.translated.net/get?'+q,{signal:AbortSignal.timeout(12000)});if(r.ok){const j=await r.json();translated=String(j?.responseData?.translatedText||'');}}catch{}}
+ if(!translated&&!signal.aborted){try{const q=new URLSearchParams({q:text,langpair:`en|${lang}`});const r=await fetch('https://api.mymemory.translated.net/get?'+q,{signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});if(r.ok){const j=await r.json();translated=String(j?.responseData?.translatedText||'');}}catch{}}
  if(!translated)throw Error('Translation service is temporarily unavailable. Please try again shortly.');
- translationCache.set(key,translated);if(translationCache.size>2500)translationCache.delete(translationCache.keys().next().value);return translated;
+ translationCache.set(key,translated);if(translationCache.size>500)translationCache.delete(translationCache.keys().next().value);return translated;
 }
-async function translateMany(texts,lang){const out=new Array(texts.length),workers=Array.from({length:Math.min(6,texts.length)},async(_,worker)=>{for(let i=worker;i<texts.length;i+=Math.min(6,texts.length))out[i]=await translateText(texts[i],lang);});await Promise.all(workers);return out;}
+async function translateMany(texts,lang){
+ const controller=new AbortController(),signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]);
+ const out=new Array(texts.length),count=Math.min(4,texts.length);
+ try{
+  await Promise.all(Array.from({length:count},async(_,worker)=>{
+   for(let i=worker;i<texts.length;i+=count){signal.throwIfAborted();out[i]=await translateText(texts[i],lang,signal);}
+  }));
+  return out;
+ }finally{controller.abort();}
+}
 
 function limit(key,max,ms){const now=Date.now();db.prepare('DELETE FROM limits WHERE expires<?').run(now);const r=db.prepare('SELECT * FROM limits WHERE key=?').get(key);if(r&&r.count>=max)fail(429,'Too many attempts. Please try again later.');if(r)db.prepare('UPDATE limits SET count=count+1 WHERE key=?').run(key);else db.prepare('INSERT INTO limits VALUES(?,1,?)').run(key,now+ms);}
-async function body(req){let n=0,chunks=[];for await(const c of req){n+=c.length;if(n>4*1024*1024)fail(413,'Request too large.');chunks.push(c);}try{return JSON.parse(Buffer.concat(chunks).toString());}catch{fail(400,'Invalid JSON.');}}
+async function body(req,path){
+ const max=['/api/login','/api/visit','/api/metrics','/api/admin/account','/api/admin/password'].includes(path)||path.startsWith('/api/admin/security/')?4096:
+  path.startsWith('/api/admin/')?4*1024*1024:path==='/api/translate'?300*1024:48*1024;
+ if(Number(req.headers['content-length'])>max)fail(413,'Request too large.');
+ const chunks=[];
+ let n=0;
+ for await(const chunk of req.iterator({destroyOnReturn:false})){
+  n+=chunk.length;
+  if(n>max)fail(413,'Request too large.');
+  chunks.push(chunk);
+ }
+ let value;
+ try{value=JSON.parse(Buffer.concat(chunks,n).toString());}catch{fail(400,'Invalid JSON.');}
+ if(!value||Array.isArray(value)||typeof value!=='object')fail(400,'Expected a JSON object.');
+ return value;
+}
 // Persist a newly generated reaction key before accepting requests.
 await flushState();
-const server=http.createServer(async(req,res)=>{
- let response;
+const server=http.createServer({
+ maxHeaderSize:16384,requestTimeout:20000,headersTimeout:10000,connectionsCheckingInterval:2000,
+ keepAliveTimeout:5000,requireHostHeader:true
+},async(req,res)=>{
+ let response, release;
+ res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  const send=(status,data)=>{response={status,data};};
  const finish=()=>{
   if(!response||res.writableEnded)return;
@@ -53,41 +74,56 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
  if(production)res.setHeader('Strict-Transport-Security','max-age=31536000');
  try {
+ if(!req.url.startsWith('/')||req.url.startsWith('//')||req.url.includes('\\'))fail(400,'Invalid request URL.');
  const path=new URL(req.url,'http://localhost').pathname;
  const mutation=!['GET','HEAD'].includes(req.method);
+ const admin=path.startsWith('/api/admin/');
+ const ip=clientAddress(req);
+ if(admin||path==='/api/login'||path==='/admin'||path==='/admin/'){
+  res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  res.setHeader('Referrer-Policy','no-referrer');
+ }
  if(mutation){
-  const incomingOrigin=normalizeOrigin(req.headers.origin);
-  const sameRequestOrigin=requestOrigins(req).has(incomingOrigin);
-  if(!incomingOrigin||(!configuredOrigins.has(incomingOrigin)&&!sameRequestOrigin))fail(403,'Origin rejected. Check APP_ORIGIN.');
+  if(!['POST','PUT','PATCH','DELETE'].includes(req.method)||!path.startsWith('/api/'))fail(405,'Method not allowed.');
+  if(!configuredOrigins.has(req.headers.origin))fail(403,'Origin rejected. Check APP_ORIGIN.');
+  if(String(req.headers['content-type']).split(';',1)[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required.');
  }
- if(mutation && !String(req.headers['content-type']).startsWith('application/json'))fail(415,'JSON required.');
- // Read the request before joining the queue so a slow upload cannot hold it.
- const parsed=remoteStorage&&mutation?await body(req):undefined;
- const readBody=remoteStorage?async()=>parsed:body;
+ const token=admin?(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('session='))?.slice(8)||'':'';
+ // Reject unauthorized requests before reading a potentially large body or
+ // entering the storage queue. Check again inside the committed draft.
+ if(admin)verifySession(getSession(token),req,mutation);
+ release=reserve(path,mutation,ip,token);
+ const parsed=mutation?await body(req,path):undefined;
+ const readBody=async()=>parsed;
+ const queued=Date.now();
  const route=async()=>{
- const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('session='))?.slice(8)||'';
- const session=token?db.prepare('SELECT * FROM sessions WHERE token=? AND expires>?').get(digest(token),Date.now()):null;
- const auth=()=>{if(!session)fail(401,'Please sign in.');if(mutation&&req.headers['x-csrf-token']!==session.csrf)fail(403,'Session verification failed. Reload and retry.');const next=Date.now()+SESSION_IDLE_MS;
- // Parallel dashboard reads share the same fresh session.
- if(remoteStorage&&next-session.expires<60000)return;
- db.prepare('UPDATE sessions SET expires=? WHERE token=?').run(next,session.token);session.expires=next;res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`);};
- const ip=process.env.TRUST_PROXY==='1'?String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').at(-1).trim():req.socket.remoteAddress;
- if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
- if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,e.message||'Translation service is unavailable.');}}
- if(path==='/api/content'&&req.method==='GET'){const c=getContent();c.projects=c.projects.filter(p=>p.published);c.pages=c.pages.filter(p=>p.visible);return send(200,c);}
- if(path==='/api/visit'&&req.method==='POST'){limit('visit:'+ip,180,3600e3);let id=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('sitevisitor='))?.slice(12)||'';if(!/^[a-f0-9]{48}$/.test(id)){id=randomBytes(24).toString('hex');res.setHeader('Set-Cookie',`sitevisitor=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${production?'; Secure':''}`);}recordVisit(digest(id));return send(201,{ok:true});}
- if(path==='/api/subscribe'&&req.method==='POST'){limit('subscribe:'+ip,10,3600e3);const b=await readBody(req);if(!validEmail(b.email))fail(400,'Enter a valid email address.');addSubscriber(b.email);return send(201,{ok:true});}
- if(await handleArticles({path,req,res,body:readBody,send,auth,limit,ip,production}))return;
- if(path==='/api/login'&&req.method==='POST'){
- limit('login:'+ip,10,15*60e3);limit('login:global',200,15*60e3);
- const b=await readBody(req);const a=db.prepare('SELECT * FROM admin WHERE id=1').get();
- if(!a)fail(503,'Run npm run setup in the server terminal to create your administrator.');
- if(typeof b.password!=='string'||b.password.length>200||typeof b.email!=='string')fail(400,'Invalid credentials.');
- const h=scryptSync(b.password,a.salt,64);if(!timingSafeEqual(h,Buffer.from(a.hash,'hex'))||b.email.trim().toLowerCase()!==a.email)fail(401,'Email or password is incorrect.');
- const t=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex');
- db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(t),csrf,Date.now()+SESSION_IDLE_MS);
- res.setHeader('Set-Cookie',`session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`);return send(200,{csrf,email:a.email,timeoutMinutes:30});
+ if(res.destroyed||Date.now()-queued>12000)fail(503,'The server is busy. Please retry shortly.');
+ const session=admin?getSession(token):null;
+ const auth=()=>{
+  verifySession(session,req,mutation);
+  const next=Date.now()+SESSION_IDLE_MS;
+  if(remoteStorage&&next-session.expires<60000)return;
+  db.prepare('UPDATE sessions SET expires=? WHERE token=?').run(next,session.token);
+  session.expires=next;
+  sessionCookie(res,token);
+ };
+ if(await handleMetrics({path,req,res,body:readBody,send,auth,ip,production}))return;
+ if(path==='/api/github'&&req.method==='GET'){
+   if(!getContent().site.githubEnabled)fail(404,'GitHub is disabled.');
+   return send(200,await getGitHub());
  }
+ if((path==='/sitemap.xml'||path==='/robots.txt')&&!mutation){
+   const value=path==='/robots.txt'?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: '+canonicalOrigin+'/sitemap.xml\n':sitemap(forReaders(getContent()),db,canonicalOrigin);
+   res.writeHead(200,{'Content-Type':path==='/robots.txt'?'text/plain':'application/xml; charset=utf-8'});
+   return res.end(req.method==='HEAD'?undefined:value);
+ }
+ if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
+ if(await handleSecurity({path,req,res,readBody,send,auth,session,token,ip,limit}))return;
+ if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,'Translation service is unavailable. Please try again shortly.');}}
+ if(path==='/api/content'&&req.method==='GET'){return send(200,forReaders(getContent()));}
+ if(path==='/api/subscribe'&&req.method==='POST'){limit('subscribe:'+ip,10,3600e3);const b=await readBody(req);if(!validEmail(b.email))fail(400,'Enter a valid email address.');addSubscriber(b.email);return send(201,{ok:true});}
+ if((path.startsWith('/api/articles')||path.startsWith('/api/admin/'))&&await handleArticles({path,req,res,body:readBody,send,auth,limit,ip,production}))return;
  if(path==='/api/contact'&&req.method==='POST'){
  if(!getContent().site.contact)fail(403,'Contact form is disabled.');limit('contact:'+ip,5,3600e3);const b=await readBody(req);
  if(b.website)return send(200,{ok:true});
@@ -112,18 +148,10 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/api/admin/media'&&req.method==='GET'){const files=(await listMedia()).map(file=>({...file,inUse:mediaInUse(file.url)}));return send(200,files.sort((a,b)=>String(b.created).localeCompare(String(a.created))));}
  const mediaDelete=path.match(/^\/api\/admin\/media\/([a-f0-9]+\.(?:png|jpg|webp|pdf))$/);
  if(mediaDelete&&req.method==='DELETE'){const b=await readBody(req),name=mediaDelete[1],file=(await listMedia()).find(x=>x.name===name);if(!file)fail(404,'File not found.');const inUse=mediaInUse(file.url);if(inUse&&!b.force)fail(409,'This file is still used on the website. Remove its reference first, or confirm permanent deletion.');if(!await removeMedia(name))fail(404,'File not found.');return send(200,{ok:true,url:file.url,inUse});}
- if(path==='/api/admin/account'&&req.method==='PUT'){const b=await readBody(req),a=db.prepare('SELECT * FROM admin WHERE id=1').get();if(!validEmail(b.email)||typeof b.password!=='string'||b.password.length>200)fail(400,'Enter a valid email and your current password.');if(!timingSafeEqual(scryptSync(b.password,a.salt,64),Buffer.from(a.hash,'hex')))fail(400,'Password is incorrect.');db.prepare('UPDATE admin SET email=? WHERE id=1').run(b.email.trim().toLowerCase());return send(200,{ok:true});}
-
  if(path==='/api/admin/messages'&&req.method==='GET')return send(200,db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 1000').all());
  const mid=path.match(/^\/api\/admin\/messages\/(\d+)$/);
  if(mid&&req.method==='PATCH'){const b=await readBody(req);if(!['unread','read','archived'].includes(b.status))fail(400,'Invalid status.');db.prepare('UPDATE messages SET status=? WHERE id=?').run(b.status,Number(mid[1]));return send(200,{ok:true});}
  if(mid&&req.method==='DELETE'){db.prepare('DELETE FROM messages WHERE id=?').run(Number(mid[1]));return send(200,{ok:true});}
- if(path==='/api/admin/logout'&&req.method==='POST'){db.prepare('DELETE FROM sessions WHERE token=?').run(session.token);res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return send(200,{ok:true});}
- if(path==='/api/admin/password'&&req.method==='PUT'){
- const b=await readBody(req),a=db.prepare('SELECT * FROM admin').get();if(typeof b.current!=='string'||b.current.length>200||typeof b.password!=='string'||b.password.length<12||b.password.length>200)fail(400,'Use a new password of 12–200 characters.');
- if(!timingSafeEqual(scryptSync(b.current,a.salt,64),Buffer.from(a.hash,'hex')))fail(400,'Current password is incorrect.');
- const salt=randomBytes(24).toString('hex');db.prepare('UPDATE admin SET salt=?,hash=?').run(salt,scryptSync(b.password,salt,64).toString('hex'));db.exec('DELETE FROM sessions');return send(200,{ok:true});
- }
  if(path==='/api/admin/upload'&&req.method==='POST'){
  const b=await readBody(req);if(typeof b.data!=='string')fail(400,'Missing file.');const buf=Buffer.from(b.data,'base64');if(buf.length>(remoteStorage?2000000:2*1024*1024)||buf.length<12)fail(400,'File must be less than 2 MB.');
  let ext='';if(buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))ext='png';else if(buf[0]===255&&buf[1]===216&&buf[2]===255)ext='jpg';else if(buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP')ext='webp';else if(buf.toString('ascii',0,5)==='%PDF-')ext='pdf';else fail(400,'Upload a PNG, JPEG, WebP, or PDF file.');
@@ -159,9 +187,11 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  }
  let file;if(/^\/documents\/[a-zA-Z0-9_.-]+\.pdf$/.test(path))file=resolve(root,'public',path.slice(1));else if(/^\/article-media\/[a-z0-9-]+\.(?:png|jpg|webp)$/.test(path))file=resolve(root,'public',path.slice(1));else if(!remoteStorage&&/^\/uploads\/[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(path))file=resolve(dataDir,path.slice(1));else {
  const allowed={'/':'index.html','/admin':'admin.html','/admin/':'admin.html','/style.css':'style.css','/app.js':'app.js','/admin.js':'admin.js','/favicon.png':'favicon.png','/brand/SR_Rejvi_logo.png':'brand/SR_Rejvi_logo.png','/robots.txt':'robots.txt','/schema.js':'schema.js','/shared.js':'shared.js','/admin.css':'admin.css','/sw.js':'sw.js','/fonts/bengali-400.woff2':'fonts/bengali-400.woff2','/fonts/bengali-600.woff2':'fonts/bengali-600.woff2','/fonts/bengali-700.woff2':'fonts/bengali-700.woff2'};
+ for(const name of ['academic.js','cases.js','tools.js','qr.js','catalog.js','engravings.js','academic.css','cases.css','tools.css','classic.css','dm-sans.woff2','newsreader.woff2','newsreader-italic.woff2','manifest.webmanifest'])allowed['/'+name]=name;
  let selected=allowed[path];let pageTitle='',description='',articleBody='';
  if(!selected){const c=getContent();const pg=c.pages.find(p=>p.visible&&('/'+p.slug)===path);const pr=path.match(/^\/projects\/([\w-]+)$/);const ar=path.match(/^\/articles\/([a-z0-9-]+)$/);
  if(pg){selected='index.html';pageTitle=pg.title||pg.label;description=pg.subtitle;}
+ else if(available(c,path.slice(1))){selected='index.html';pageTitle=editions[path.slice(1)];}
  else if(path==='/privacy'){selected='index.html';pageTitle=c.copy.privacyTitle;}
  else if(pr&&c.pages.find(p=>p.id==='work')?.visible){const p=c.projects.find(p=>p.id===pr[1]&&p.published);if(p){selected='index.html';pageTitle=p.title;description=p.description;}}
  else if(ar&&c.pages.find(p=>p.id==='articles')?.visible){const a=db.prepare("SELECT * FROM articles WHERE slug=? AND status='published'").get(ar[1]);if(a){selected='index.html';pageTitle=a.title;description=a.excerpt;articleBody=a.body;}}
@@ -169,29 +199,53 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  }
  if(selected==='index.html'){
  const c=getContent(),escape=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
- let html=await readFile(resolve(root,'public',selected),'utf8');const brandLogo=c.site.logo||'/brand/SR_Rejvi_logo.png',loaderLogo=c.site.loaderLogo||brandLogo,siteIcon=c.site.favicon||brandLogo||'/favicon.png';html=html.replace('<!--TITLE-->',escape(pageTitle?pageTitle+' — '+c.profile.name:c.site.title)).replace('<!--DESCRIPTION-->',escape(description||c.site.description)).replace('<!--LOADER_LOGO-->',escape(loaderLogo)).replace('<!--FAVICON-->',escape(siteIcon));
+ let html=await readFile(resolve(root,'public',selected),'utf8');const brandLogo=c.site.logo||'/brand/SR_Rejvi_logo.png',loaderLogo=c.site.loaderLogo||brandLogo,siteIcon=c.site.favicon||brandLogo||'/favicon.png';html=html.replace('<!--TITLE-->',escape(pageTitle?pageTitle+' — '+c.profile.name:c.site.title.includes(c.profile.name)?c.site.title:c.profile.name+' — '+c.site.title)).replace('<!--DESCRIPTION-->',escape(description||c.site.description)).replace('<!--LOADER_LOGO-->',escape(loaderLogo)).replace('<!--FAVICON-->',escape(siteIcon));
+ const preview=new URL(req.url,'http://localhost').searchParams.has('studio-preview');
+ if(preview){
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+ }
+ html=html.replace('<!--METADATA-->',()=>metadata(forReaders(c),path,pageTitle,description,canonicalOrigin,!!articleBody,preview||res.statusCode===404));
  if(articleBody)html=html.replace('<!--ARTICLE_FALLBACK-->','<noscript><article><h1>'+escape(pageTitle)+'</h1><p>'+escape(articleBody).replace(/\n/g,'<br>')+'</p></article></noscript>');
- res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-cache');return res.end(req.method==='HEAD'?undefined:html);
+ res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control',preview?'no-store':'no-cache');return res.end(req.method==='HEAD'?undefined:html);
  }
  file=resolve(root,'public',selected);}
- const bytes=await readFile(file);const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.pdf':'application/pdf','.txt':'text/plain','.woff2':'font/woff2'};
- const headers={'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'};if(path.startsWith('/documents/')&&extname(file)==='.pdf')headers['Content-Disposition']='attachment; filename="'+path.split('/').pop().replace(/[^a-zA-Z0-9_.-]/g,'_')+'"';res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:bytes);
+ const bytes=await readFile(file);const types={'.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.pdf':'application/pdf','.txt':'text/plain','.woff2':'font/woff2'};
+ const headers={'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':path==='/admin'||path==='/admin/'?'no-store':'no-cache'};if(extname(file)==='.pdf')headers['Content-Disposition']=(new URL(req.url,'http://localhost').searchParams.get('view')==='1'?'inline':'attachment')+'; filename="'+path.split('/').pop().replace(/[^a-zA-Z0-9_.-]/g,'_')+'"';res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:bytes);
  };
- const mutates=path.startsWith('/api/')&&path!=='/api/translate'&&(mutation||path.startsWith('/api/admin/'));
+ const mutates=path.startsWith('/api/')&&!['/api/translate','/api/visit','/api/metrics'].includes(path)&&(mutation||path.startsWith('/api/admin/'));
  await withStorageRequest(mutates,route);
  finish();
  }catch(e){
+  if(res.destroyed)return;
   if(res.headersSent){res.end();return;}
+  if(!req.complete){res.setHeader('Connection','close');req.resume();}
   res.removeHeader('Set-Cookie');
   const failure=e.code==='STORAGE_UNAVAILABLE';
-  if(failure)res.setHeader('Retry-After','5');
+  if(failure||e.status===503)res.setHeader('Retry-After','5');
+  if(e.status===429)res.setHeader('Retry-After',String(e.retryAfter||60));
   const status=e.status||(e.code==='ENOENT'?404:500);
   const error=failure?'Storage is temporarily unavailable. Please try again shortly.':
    e.status?e.message:status===404?'File not found.':'Server error. Please try again.';
   send(status,{error,...(failure?{code:e.code}:{})});
   finish();
-  if(!e.status&&e.code!=='ENOENT')console.error(e);
- }
+  if(!e.status&&e.code!=='ENOENT')console.error('Request failed',e.code||'SERVER_ERROR');
+ }finally{release?.();}
 });
-server.requestTimeout=15000;server.headersTimeout=10000;
+server.maxConnections=192;
+server.maxRequestsPerSocket=200;
+server.setTimeout(90000);
 server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log(`Rejvi Portfolio: ${canonicalOrigin}\nAdmin: ${canonicalOrigin}/admin`));
+
+let stopping=false;
+function shutdown(){
+ if(stopping)return;
+ stopping=true;
+ server.close(async()=>{
+  try{await flushMetrics();}
+  catch{console.warn('Could not flush the last analytics batch.');}
+  process.exit(0);
+ });
+}
+process.once('SIGTERM',shutdown);
+process.once('SIGINT',shutdown);

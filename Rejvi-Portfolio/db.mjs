@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,readFileSync,existsSync,readdirSync,statSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {bundledArticles} from './article-seed.mjs';
@@ -20,7 +20,9 @@ const stateBucket=process.env.SUPABASE_STATE_BUCKET||'rejvi-state';
 const stateObject='portfolio-state.json';
 if(Boolean(supabaseUrl)!==Boolean(supabaseKey))throw Error('Incomplete Supabase configuration. Refusing to switch databases.');
 if(remoteStorage&&stateBucket===mediaBucket)throw Error('Private state and public media must use different buckets.');
-const initializing=process.env.SUPABASE_INITIALIZE==='1';
+// A stale environment flag must never initialize a replacement during a deploy.
+const initializing=process.env.SUPABASE_INITIALIZE==='1' &&
+ resolve(process.argv[1]||'.')===resolve(root,'scripts/setup.mjs');
 
 export let db;
 let committed=null;
@@ -30,7 +32,11 @@ const writes=new AsyncLocalStorage();
 let writeTail=Promise.resolve();
 const current=()=>writes.getStore()?.data??committed;
 const fingerprint=raw=>createHash('sha256').update(raw).digest('hex');
-let pendingBackup=null, lastHash=null, recheck=false;
+let pendingBackup=null, lastHash=null, lastRaw=null, recheck=false;
+const productionBackup=remoteStorage&&process.env.NODE_ENV==='production';
+const rotationInterval=7*24*60*60*1000;
+const slots=3;
+let retryRotationAfter=0;
 
 const clone=x=>structuredClone(x);
 const nextId=rows=>rows.length?Math.max(...rows.map(x=>Number(x.id)||0))+1:1;
@@ -89,29 +95,79 @@ const privateFiles=()=>supabase.storage.from(stateBucket);
 const readRemote=()=>attempt('read state',()=>privateFiles().download(stateObject,{cacheNonce:String(Date.now())}));
 const jsonOptions={contentType:'application/json',cacheControl:'0',upsert:false};
 
-// One immutable recovery copy, in the same private bucket, before the first
-// production update. The file is addressed by its checksum and never replaced.
+// Keep every prior recovery copy. This release has a distinct immutable
+// checkpoint, even when the original pre-repair backup already exists.
+async function backupHash(path){
+ const check=await attempt('check backup',()=>privateFiles().download(path,{cacheNonce:String(Date.now())}));
+ if(check.error)throw new StorageFailure('check backup',check.error);
+ return fingerprint(await check.data.text());
+}
+async function verifyBackup(path,raw,previous=null){
+ const hash=fingerprint(raw);
+ if(previous){
+  const existing=await backupHash(path);
+  if(existing===hash)return; // acknowledgement lost on a previous attempt
+  if(existing!==previous)throw new StorageFailure('backup slot changed',{status:409});
+ }
+ const saved=await attempt('backup',()=>previous?
+  privateFiles().update(path,Buffer.from(raw),jsonOptions):
+  privateFiles().upload(path,Buffer.from(raw),jsonOptions));
+ if(saved.error&&![400,409].includes(statusOf(saved.error)))throw new StorageFailure('backup',saved.error);
+ if(await backupHash(path)!==hash)throw new StorageFailure('verify backup',{status:409});
+}
 async function protectOriginal(){
  if(!pendingBackup)return;
  const {raw,path}=pendingBackup;
- const saved=await attempt('backup',()=>privateFiles().upload(path,Buffer.from(raw),jsonOptions));
- if(saved.error&&![400,409].includes(statusOf(saved.error)))throw new StorageFailure('backup',saved.error);
- const check=await attempt('check backup',()=>privateFiles().download(path));
- if(check.error||fingerprint(await check.data.text())!==fingerprint(raw))throw new StorageFailure('check backup',check.error);
+ await verifyBackup(path,raw);
  pendingBackup=null;
  console.log('Verified private pre-update portfolio backup.');
 }
-
+export function backupStatus(){
+ return {enabled:productionBackup,verifiedAt:productionBackup&&!pendingBackup?
+  current()?.classicBackupV1?.verifiedAt??null:null};
+}
+async function rotateBackup(data){
+ const marker=data.classicBackupV1;
+ if(!productionBackup||!marker||Date.now()<retryRotationAfter||
+    Date.now()-Date.parse(marker.verifiedAt)<rotationInterval)return;
+ // Only the three slots allocated by this release can rotate. Never enumerate
+ // or delete other files. Snapshot the last successful state, not the draft.
+ const index=marker.next;
+ const path='backups/classic-'+marker.namespace+'/weekly-'+index+'.json';
+ try{
+  await verifyBackup(path,lastRaw,marker.hashes[index]);
+  marker.hashes[index]=lastHash;
+  marker.next=(index+1)%slots;
+  marker.verifiedAt=nowIso();
+ }catch{
+  // An optional weekly backup outage must not lock the owner out.
+  retryRotationAfter=Date.now()+3600000;
+  console.warn('Weekly backup postponed; retaining the previous recovery point.');
+ }
+}
 async function loadSnapshot(raw){
-  committed=ensureShape(JSON.parse(raw));
-  lastHash=fingerprint(raw);
-  recheck=true;
-  if(process.env.NODE_ENV==='production'&&!committed.preRepairBackup){
-   const path='backups/pre-repair-'+lastHash+'.json';
-   pendingBackup={raw,path};
-   committed.preRepairBackup=path;
-   try{await protectOriginal();}catch{console.warn('Backup pending. Writes require a verified backup.');}
-  }
+ const next=ensureShape(JSON.parse(raw));
+ const marker=next.classicBackupV1;
+ if(productionBackup&&marker!==undefined&&(
+  !/^backups\/pre-classic-[a-f0-9]{64}\.json$/.test(marker?.path)||
+  !/^[a-f0-9]{32}$/.test(marker.namespace)||!Number.isFinite(Date.parse(marker.verifiedAt))||
+  !Number.isInteger(marker.next)||marker.next<0||marker.next>=slots||
+  !Array.isArray(marker.hashes)||marker.hashes.length!==slots||
+  marker.hashes.some(h=>h!==null&&!/^[a-f0-9]{64}$/.test(h))
+ ))throw Error('Invalid backup metadata. Storage left unchanged.');
+ committed=next;
+ lastRaw=raw;
+ lastHash=fingerprint(raw);
+ recheck=true;
+ pendingBackup=null;
+ if(productionBackup&&!marker){
+  const path='backups/pre-classic-'+lastHash+'.json';
+  pendingBackup={raw,path};
+  committed.preRepairBackup??=path;
+  committed.classicBackupV1={path,verifiedAt:nowIso(),namespace:randomBytes(16).toString('hex'),
+   hashes:Array(slots).fill(null),next:0};
+  try{await protectOriginal();}catch{console.warn('Backup pending. Writes require a verified backup.');}
+ }
 }
 
 async function initSupabase(){
@@ -147,7 +203,7 @@ async function initSupabase(){
  const raw=JSON.stringify(committed);
  const result=await privateFiles().upload(stateObject,Buffer.from(raw),jsonOptions);
  if(result.error)throw new StorageFailure('create state',result.error);
- lastHash=fingerprint(raw);
+ lastHash=fingerprint(raw);lastRaw=raw;
 }
 
 function safeAll(db,sql){try{return db.prepare(sql).all();}catch(err){if(/no such table:/i.test(err.message))return [];throw err;}}
@@ -205,7 +261,6 @@ function mimeFromName(name){return name.endsWith('.png')?'image/png':name.endsWi
 
 async function persist(data){
  await protectOriginal();
- const raw=JSON.stringify(data),hash=fingerprint(raw);
  // On a rolling deploy or after a lost response, do not overwrite a newer snapshot.
  if(recheck){
   const check=await readRemote();
@@ -219,8 +274,10 @@ async function persist(data){
   }
   recheck=false;
  }
- const bytes=Buffer.from(raw);
- const result=await attempt('save state',()=>privateFiles().upload(stateObject,bytes,{...jsonOptions,upsert:true}));
+ await rotateBackup(data);
+ const raw=JSON.stringify(data),hash=fingerprint(raw),bytes=Buffer.from(raw);
+ // The serving process may only update an existing object.
+ const result=await attempt('save state',()=>privateFiles().update(stateObject,bytes,jsonOptions));
  if(result.error){
   recheck=true;
   // A timeout may occur after the server has already stored the new file.
@@ -228,18 +285,18 @@ async function persist(data){
   if(!status||status>=500||status===408){
    const check=await readRemote();
    if(!check.error&&fingerprint(await check.data.text())===hash){
-    lastHash=hash;recheck=false;return;
+    lastHash=hash;lastRaw=raw;recheck=false;return;
    }
   }
   throw new StorageFailure('save state',result.error);
  }
- lastHash=hash;
+ lastHash=hash;lastRaw=raw;
 }
 
 // Single Render instance. Each writer owns its draft and waits for persistence.
 // Readers continue using the last successful state. A rejection only affects
 // the caller, never the promise used to schedule the next operation.
-export function withStorageRequest(write,handle){
+export function withStorageRequest(write,handle,{verifySnapshot=false}={}){
  if(!remoteStorage||!write)return handle();
  const run=writeTail.then(async()=>{
   const base=committed;
@@ -247,6 +304,7 @@ export function withStorageRequest(write,handle){
   try{
    await writes.run(draft,handle);
    if(draft.dirty){
+    if(verifySnapshot)recheck=true;
     await persist(draft.data);
     const before=committed;
     committed=draft.data;
@@ -424,6 +482,43 @@ CREATE TABLE IF NOT EXISTS visitors (visitor TEXT PRIMARY KEY, first_seen TEXT N
  local.flush=async()=>{};local.remote=false;db=local;
 }
 
+
+// JSON values are private to the server and independent of editable content.
+// A malformed existing value must fail closed (in particular for MFA).
+function privateKey(key){
+ if(typeof key!=='string'||!/^[a-zA-Z][a-zA-Z0-9._-]{0,95}$/.test(key))throw TypeError('Invalid private setting name.');
+ return 'private:v1:'+key;
+}
+export function readSetting(key,fallback){
+ const name=privateKey(key);
+ if(remoteStorage&&key==='security.log'){
+  const s=current();
+  return Object.hasOwn(s,'securityLog')?clone(s.securityLog):fallback;
+ }
+ const raw=db.prepare('SELECT value FROM settings WHERE key=?').get(name)?.value;
+ return raw===undefined?fallback:JSON.parse(raw);
+}
+export function writeSetting(key,value){
+ const name=privateKey(key);
+ const raw=JSON.stringify(value);
+ if(raw===undefined)throw TypeError('A JSON setting value is required.');
+ if(remoteStorage){
+  const s=current();
+  // Keep the rolling audit trail separate from fixed configuration.
+  if(key==='security.log')s.securityLog=JSON.parse(raw);
+  else{
+   if(s.settings[name]===raw)return;
+   s.settings[name]=raw;
+  }
+  markDirty();
+ }else{
+  db.prepare('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(name,raw);
+ }
+}
+export function knownVisitor(hash){
+ return remoteStorage?current().visitors.some(v=>v.visitor===hash):
+  Boolean(db.prepare('SELECT 1 FROM visitors WHERE visitor=?').get(hash));
+}
 
 export const getContent=()=>upgrade(JSON.parse(db.prepare('SELECT json FROM content WHERE id=1').get().json));
 
