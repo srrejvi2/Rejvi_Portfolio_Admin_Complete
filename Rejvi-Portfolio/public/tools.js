@@ -47,6 +47,14 @@ function directory(content, articles) {
   for (const [id, title] of Object.entries(editions)) {
     if (available(content, id)) routes.set(id, add(id, title, '/' + id, 'Page'));
   }
+  if (routes.has('work') && content.site.demosEnabled !== false && content.sections?.some(s=>s.visible&&s.id==='projects')) {
+    for (const [key, name, keywords] of [
+      ['mesh','Mesh routing','bluetooth network offline connections hop limit'],
+      ['transfer','File transfer','share and drop speed bandwidth time calculator'],
+      ['sort','Sorting','algorithm insertion selection'],
+      ['pen','Fourier pen','drawing animation sketch waves art']
+    ]) add('lab-'+key, name, '/#lab-'+key, 'Engineering lab', keywords);
+  }
   const projects = routes.has('work') ? visible(content.projects).filter(p => /^[\w-]+$/.test(p.id))
     .map(p => add(p.id, p.title, '/projects/' + p.id, 'Project', p.description, p.stack, p.category)) : [];
   const writing = routes.has('articles') ? visible(articles)
@@ -367,7 +375,8 @@ export function mountTools(content, articles, cleanup) {
     if (!button) return;
     event.preventDefault();
     const mode = Object.keys(buttons).find(k => button.hasAttribute('data-' + k));
-    open(mode, button.dataset.qr);
+    const anchor=button.dataset.qr===location.pathname&&/^#(?:lab(?:-(?:mesh|sort|transfer|pen))?|study-[a-z0-9-]+)$/.test(location.hash)?location.hash:'';
+    open(mode, anchor?location.pathname+anchor:button.dataset.qr);
   }, { signal });
   document.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k' || event.isComposing) return;

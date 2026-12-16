@@ -296,11 +296,11 @@ function renderFeatures(v){
  <div>${panel('Portfolio sections',switches([
   ['researchEnabled','Research and manuscripts'],['softwareEnabled','Software downloads'],
   ['skillsEnabled','Skills'],['availabilityEnabled','Availability'],
-  ['githubEnabled','GitHub activity'],['demosEnabled','Project demos'],
+  ['githubEnabled','GitHub activity'],['demosEnabled','Project demos & engineering lab'],
  ]),'Hide a feature here to keep its entries for later.')}
  </div><div>${panel('Visitor tools',switches([
   ['assistantEnabled','Portfolio guide'],['terminalEnabled','Interactive terminal'],
-  ['comparisonEnabled','Project comparison'],['modesEnabled','Reading modes'],
+  ['comparisonEnabled','Project comparison'],
   ['motionEnabled','Motion effects'],['analyticsEnabled','Visitor analytics']
  ]))}
  ${panel('Search Console',field('Verification code','verification',s.verification,{help:'Paste only the content value from the Google verification tag. Never enter a password or private key.'}))}

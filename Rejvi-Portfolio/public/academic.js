@@ -109,13 +109,14 @@ function manuscript(x,c) {
   const name=c.profile.name;
   const project = {'mesh-hop-budget':'bluetooth-mesh','p2p-session-lifetime':'share-and-drop'}[x.id];
   const match=visible(c,'work') && project && items(c,'projects').find(p=>p.id===project);
-  return `<article class="ac-entry ac-note"><div class="ac-meta">${label(x.year)}${para(x.status)}</div>
+  return `<article id="study-${esc(x.id)}" class="ac-entry ac-note"><div class="ac-meta">${label(x.year)}${para(x.status)}</div>
     <div>${label(x.category)}<h2>${esc(x.title)}</h2>
     <div class="ac-source">${esc(name)}</div>${para(x.summary)}
     ${x.body || x.method?`<details><summary>Read manuscript</summary><div class="ac-body">
     ${x.method?`<h3>Approach</h3>${para(x.method)}`:''}${markdown(x.body || '')}
     <button type="button" class="ac-link" data-print>Print or save as PDF</button></div></details>`:''}
     ${actions(match && `<a class="ac-link" href="/projects/${esc(match.id)}" data-route>${esc(match.title)} →</a>`,
+      match&&c.site.demosEnabled!==false&&c.sections?.some(s=>s.visible&&s.id==='projects')&&`<a class="ac-link" data-route href="/#lab-${project==='bluetooth-mesh'?'mesh':'transfer'}">Try the model →</a>`,
       viewLink(x.url,'Open source'),viewLink(x.pdf),download(x.pdf,'Download PDF',x.title))}</div></article>`;
 }
 
