@@ -391,6 +391,141 @@ const day = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'short', 
 const ghLink = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} <span aria-hidden="true">↗</span></a>`;
 const ghDate = stamp => stamp ? `<time datetime="${esc(stamp)}">${day.format(new Date(stamp))}</time>` : '';
 
+// The release sample contains only public metadata from the two linked projects.
+// Keep its date visible and distinct from the on-demand response.
+const editionSample = {
+  "fetchedAt": "2026-12-16T12:57:00.448Z",
+  "repositories": [
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "language": "JavaScript",
+      "stars": 0,
+      "forks": 0,
+      "pushedAt": "2026-12-16T12:54:57.000Z",
+      "fork": false
+    },
+    {
+      "name": "share-and-drop",
+      "language": "JavaScript",
+      "stars": 0,
+      "forks": 0,
+      "pushedAt": "2026-11-19T13:05:12.000Z",
+      "fork": false
+    }
+  ],
+  "events": [
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:54:57.000Z",
+      "kind": "Pull request"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:52:59.000Z",
+      "kind": "Pull request"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:46:08.000Z",
+      "kind": "Pull request"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:44:37.000Z",
+      "kind": "Pull request"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:05:15.000Z",
+      "kind": "Push"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:02:14.000Z",
+      "kind": "Push"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:05:14.000Z",
+      "kind": "Pull request"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:03:53.000Z",
+      "kind": "Pull request"
+    },
+    {
+      "name": "share-and-drop",
+      "date": "2026-11-19T13:05:13.000Z",
+      "kind": "Creation"
+    }
+  ],
+  "commits": [
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:54:57.000Z",
+      "sha": "3fc0bda400e7af8678d15f69c734e774a6687fb2"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:52:12.000Z",
+      "sha": "584764082e45a10962aaab3aefa04e4fb772f071"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:51:39.000Z",
+      "sha": "d280108cef335b662d9bd4721df1be72901b3c88"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:46:07.000Z",
+      "sha": "87b2d4801858eb6a4e3bf4918630a67da4cbad26"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:43:45.000Z",
+      "sha": "c1b5a30229dbedc7500c83df4243eda33d165fe9"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:43:16.000Z",
+      "sha": "ac5ee4e4aff85740997edcd755b6e5defd9c043f"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:42:47.000Z",
+      "sha": "75c8281a26b14ff1d549b5dcb4a8665b26bb6446"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:41:31.000Z",
+      "sha": "900bed28b741f60c7c75aed826de89188649ff38"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:05:13.000Z",
+      "sha": "f31a4707c6631e931cf05a307e869f6a3dc5cf75"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:02:53.000Z",
+      "sha": "c4b69c111f387999ef6a9e80482169f4f0c68441"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:02:13.000Z",
+      "sha": "0fb1e1e4907efa18b0e813800170f2381250cb13"
+    },
+    {
+      "name": "Rejvi_Portfolio_Admin_Complete",
+      "date": "2026-12-16T12:01:31.000Z",
+      "sha": "5c5771ca7c04504a622da89eb2982c47320d12ef"
+    }
+  ]
+};
+function publishedSample() {
+ return `<p class="gh-caption">Selected projects · Snapshot from ${ghDate(editionSample.fetchedAt)} · ${ghLink(base + '?tab=repositories', 'See current activity on GitHub')}</p>${githubSummary(editionSample,true)}`;
+}
 export function githubPage(content) {
   if (content.site.githubEnabled === false) return '';
   const sources = visible(content.projects).filter(p => /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+/i.test(p.github));
@@ -400,7 +535,7 @@ export function githubPage(content) {
       ${ghLink(base, '@srrejvi2')}
     </div>
     <div data-github-summary aria-live="polite">
-      <p class="gh-message">${preview ? 'Activity is available on the published site.' : 'Checking public activity…'}</p>
+      ${preview ? '<p class="gh-message">Activity is available on the published site.</p>' : publishedSample()}
     </div>
     ${sources.length ? `<div class="gh-group"><h2>Project sources</h2><ul>${sources.map(p => `<li>${ghLink(p.github, p.title)}</li>`).join('')}</ul></div>` : ''}
   </section>`;
@@ -430,7 +565,7 @@ function eventCalendar(events, asOf) {
   </section>`;
 }
 
-function githubSummary(data) {
+function githubSummary(data, sample=false) {
   const { fetchedAt, repositories, events, commits } = data;
   const languages = new Map();
   for (const repo of repositories) {
@@ -465,7 +600,7 @@ function githubSummary(data) {
       <section class="gh-group"><h2>Recent commits</h2>${feed(changes, commits ? 'No recent default-branch commits found.' : 'Commit history is unavailable.')}</section>
       <section class="gh-group"><h2>Recent events</h2>${feed(recent, events ? 'No recent public events found.' : 'Event history is unavailable.')}</section>
     </div>
-    <p class="gh-caption">Based on up to 100 public repositories owned by @srrejvi2. Last checked ${ghDate(fetchedAt)} at ${esc(fetchedAt.slice(11,16))} UTC.</p>`;
+    <p class="gh-caption">${sample ? "Selected public repositories. Snapshot recorded" : "Based on up to 100 public repositories owned by @srrejvi2. Last checked"} ${ghDate(fetchedAt)} at ${esc(fetchedAt.slice(11,16))} UTC.</p>`;
 }
 
 async function loadGitHub(container, signal) {
@@ -480,6 +615,6 @@ async function loadGitHub(container, signal) {
     if (!signal.aborted) container.innerHTML = githubSummary(data);
   } catch {
     if (signal.aborted) return;
-    container.innerHTML = `<p class="gh-message">The activity feed is unavailable. ${ghLink(base + '?tab=repositories', 'Browse repositories on GitHub')}</p>`;
+    if (!container.querySelector('.gh-columns')) container.innerHTML = publishedSample();
   }
 }
