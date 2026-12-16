@@ -268,14 +268,14 @@ function portrait(root,cleanup){
    canvas.width=1104;canvas.height=1104;
    const out=canvas.getContext('2d');
    if(!out)return;
-   out.fillStyle='#131619';out.fillRect(0,0,1104,1104);
+   out.fillStyle='#10141a';out.fillRect(0,0,1104,1104);
    out.font='bold 19px monospace';out.textBaseline='middle';
    const glyphs=' .,:-~+!=rox%8#@';
    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
      const k=(j*cols+i)*4;
      const light=(pixels[k]*.2126+pixels[k+1]*.7152+pixels[k+2]*.0722)/255;
      const tone=Math.min(1,light*1.18);
-     out.fillStyle=light>.8?'#fff8ed':light>.58?'#f9c195':light>.32?'#da8b56':'#776350';
+     out.fillStyle=light>.8?'#f7fbff':light>.58?'#b1d8ff':light>.32?'#859ab4':'#53637a';
      out.fillText(glyphs[Math.round(tone*(glyphs.length-1))],i*12,(j+.5)*1104/rows);
    }
    button.hidden=canvas.hidden=false;
@@ -513,7 +513,7 @@ function meshPane(){
     <g class="radio-waves" fill="none" stroke="currentColor" opacity=".2">${[34,54,74,94].map(r=>`<circle cx="58" cy="143" r="${r}"/><circle cx="562" cy="143" r="${r}"/>`).join('')}</g>
     <g class="relay-links"></g>
     <g id="relay-datum" fill="none" visibility="hidden">
-     <circle r="15" fill="#ffae73" opacity=".28"/><circle r="7" fill="#ffae73" stroke="#16191d" stroke-width="2"/>
+     <circle r="15" fill="#86c1ff" opacity=".28"/><circle r="7" fill="#86c1ff" stroke="#14171d" stroke-width="2"/>
     </g>
    </svg>
    <div class="relay-points" translate="no"></div>
@@ -756,10 +756,10 @@ function transferPane() {
     return `<div class="tx-lane tx-${key}">
       <span>${label}</span>
       <svg viewBox="0 0 500 14" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 7H500" stroke="#d6d8d7" opacity=".23" stroke-width="1"/>
+        <path d="M0 7H500" stroke="#d5dce5" opacity=".23" stroke-width="1"/>
         <rect class="tx-whole" x="0" y="2" height="10" fill="currentColor" opacity=".28" />
         <rect class="tx-elapsed" x="0" y="2" height="10" fill="currentColor" />
-        ${key==='cloud'?'<path class="tx-split" stroke="#16191d" stroke-width="3" d="M0 0V14"/>':''}
+        ${key==='cloud'?'<path class="tx-split" stroke="#14171d" stroke-width="3" d="M0 0V14"/>':''}
       </svg>
       <b class="tx-time" translate="no"></b></div>`;
   }
@@ -774,22 +774,22 @@ function transferPane() {
           <rect x="475" y="38" width="46" height="81" rx="6"/>
           <rect x="479" y="43" width="38" height="71" rx="3"/>
           <path d="M494 47H502M492 109H504"/>
-          <path class="tx-check" d="M488 78L495 85 508 70" stroke-width="3" stroke="#ffae73"/>
-          <g stroke="#77dace">
+          <path class="tx-check" d="M488 78L495 85 508 70" stroke-width="3" stroke="#86c1ff"/>
+          <g stroke="#d7dfe9">
             <rect x="254" y="8" width="52" height="16" rx="2"/><rect x="254" y="28" width="52" height="16" rx="2"/>
             <path d="M260 16H269M260 36H269M290 16H291M297 16H298M290 36H291M297 36H298"/>
             <path d="M251 26H235M309 26H325M280 44V50M271 50H289"/>
           </g>
         </g>
-        <g stroke-width="1.7" stroke="#77dace" stroke-dasharray="4 5">
+        <g stroke-width="1.7" stroke="#d7dfe9" stroke-dasharray="4 5">
           <path class="tx-uplink" d="M95 64C147 19 171 26 235 26"/>
           <path class="tx-downlink" d="M325 26C389 26 413 19 469 64"/>
         </g>
-        <path class="tx-peer" d="M95 86H469" stroke="#ffae73" stroke-width="1.6"/>
-        <path d="M461 81L469 86 461 91" stroke="#ffae73" stroke-width="1.6"/>
-        <path d="M227 21L235 26 227 31M466 55L469 64 460 62" stroke="#77dace" stroke-width="1.6"/>
-        <g class="tx-packet-p" fill="#ffae73"><circle r="13" opacity=".18"/><circle r="5" stroke="#16191d" stroke-width="1.4"/></g>
-        <g class="tx-packet-s" fill="#77dace"><circle r="13" opacity=".18"/><circle r="5" stroke="#16191d" stroke-width="1.4"/></g>
+        <path class="tx-peer" d="M95 86H469" stroke="#86c1ff" stroke-width="1.6"/>
+        <path d="M461 81L469 86 461 91" stroke="#86c1ff" stroke-width="1.6"/>
+        <path d="M227 21L235 26 227 31M466 55L469 64 460 62" stroke="#d7dfe9" stroke-width="1.6"/>
+        <g class="tx-packet-p" fill="#86c1ff"><circle r="13" opacity=".18"/><circle r="5" stroke="#14171d" stroke-width="1.4"/></g>
+        <g class="tx-packet-s" fill="#d7dfe9"><circle r="13" opacity=".18"/><circle r="5" stroke="#14171d" stroke-width="1.4"/></g>
       </svg>
       <div class="tx-times">${lane('direct','Direct P2P')}${lane('cloud','Via server')}</div>
       <div class="tx-result" role="status" aria-atomic="true"></div>
@@ -999,14 +999,14 @@ function mountPen(root,cleanup,scratch={}){
      if(show&&r*view.scale>1.6){
        const [ox,oy]=screen(x,y),[nx,ny]=screen(x+dx,y+dy);
        ctx.beginPath();ctx.arc(ox,oy,r*view.scale,0,tau);
-       ctx.lineWidth=.85;ctx.strokeStyle='rgba(115,215,203,.58)';ctx.stroke();
+       ctx.lineWidth=.85;ctx.strokeStyle='rgba(142,174,211,.62)';ctx.stroke();
        ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(nx,ny);
-       ctx.lineWidth=1;ctx.strokeStyle='rgba(226,234,231,.89)';ctx.stroke();
+       ctx.lineWidth=1;ctx.strokeStyle='rgba(224,232,243,.89)';ctx.stroke();
        if(r*view.scale>18){
          const angle=Math.atan2(dy,dx);
          ctx.beginPath();ctx.moveTo(nx,ny);
          for(const s of [-1,1])ctx.lineTo(nx-6*Math.cos(angle+s*.42),ny-6*Math.sin(angle+s*.42));
-         ctx.closePath();ctx.fillStyle='#ece9e4';ctx.fill();
+         ctx.closePath();ctx.fillStyle='#e7eef6';ctx.fill();
        }
      }
      x+=dx;y+=dy;
@@ -1038,17 +1038,17 @@ function mountPen(root,cleanup,scratch={}){
    if(drawing){
      ctx.beginPath();
      for(const [x,y] of drawing.points)ctx.lineTo(x,y);
-     ctx.strokeStyle='#ffae73';ctx.lineWidth=2.2;ctx.stroke();
+     ctx.strokeStyle='#86c1ff';ctx.lineWidth=2.2;ctx.stroke();
      return;
    }
    ctx.beginPath();ctx.setLineDash([2,4]);
    for(const [x,y] of original)ctx.lineTo(...screen(x,y));
-   ctx.strokeStyle='rgba(220,223,220,.74)';ctx.lineWidth=1.45;ctx.stroke();ctx.setLineDash([]);
+   ctx.strokeStyle='rgba(219,226,234,.74)';ctx.lineWidth=1.45;ctx.stroke();ctx.setLineDash([]);
    const pen=screen(...point(progress,true));
    ctx.beginPath();
    for(let i=0;i<=Math.floor(progress*700);i++)ctx.lineTo(...screen(...trace[i]));
-   ctx.lineTo(...pen);ctx.strokeStyle='#ffae73';ctx.lineWidth=2.7;ctx.stroke();
-   ctx.beginPath();ctx.arc(...pen,4.6,0,tau);ctx.fillStyle='#fffdf9';ctx.fill();ctx.strokeStyle='#8d371b';ctx.lineWidth=1;ctx.stroke();
+   ctx.lineTo(...pen);ctx.strokeStyle='#86c1ff';ctx.lineWidth=2.7;ctx.stroke();
+   ctx.beginPath();ctx.arc(...pen,4.6,0,tau);ctx.fillStyle='#ffffff';ctx.fill();ctx.strokeStyle='#265894';ctx.lineWidth=1;ctx.stroke();
    time.value=Math.round(progress*1000);
    const pct=Math.min(progress===1?100:99,Math.round(progress*100))+'%';
    if(time.getAttribute('aria-valuetext')!==pct){time.setAttribute('aria-valuetext',pct);q('[data-fp-pct]').textContent=pct;}
@@ -1129,7 +1129,7 @@ function mountPen(root,cleanup,scratch={}){
    const x=Math.min(...xs),y=Math.min(...ys),dx=Math.max(...xs)-x,dy=Math.max(...ys)-y;
    const scale=940/Math.max(dx,dy,.00001);
    const d=trace.map(([a,b])=>[(30+(a-x)*scale).toFixed(2),(30+(b-y)*scale).toFixed(2)].join(' ')).join('L');
-   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(dx*scale+60)} ${Math.ceil(dy*scale+60)}"><path fill="none" stroke="#9e401e" stroke-linecap="round" stroke-linejoin="round" stroke-width="6" d="M${d}"/></svg>`;
+   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(dx*scale+60)} ${Math.ceil(dy*scale+60)}"><path fill="none" stroke="#1c466d" stroke-linecap="round" stroke-linejoin="round" stroke-width="6" d="M${d}"/></svg>`;
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
    link.download='fourier-sketch.svg';link.click();

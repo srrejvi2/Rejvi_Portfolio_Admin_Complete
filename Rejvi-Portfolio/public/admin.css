@@ -103,7 +103,7 @@
 .article-placeholder{display:grid;place-items:center;color:var(--accent);font-size:1.8rem}
 .article-row h3{font-size:1.15rem;margin:8px 0}
 .article-row p{font-size:.75rem;margin:0}
-.status-badge{display:inline-flex;font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;font-weight:650;border-radius:5px;padding:3px 7px;background:#f6f6f5;color:var(--muted);white-space:nowrap}
+.status-badge{display:inline-flex;font-size:.62rem;text-transform:uppercase;letter-spacing:.05em;font-weight:650;border-radius:5px;padding:3px 7px;background:#f6f7f8;color:var(--muted);white-space:nowrap}
 .status-badge.published,.status-badge.approved,.status-badge.read{background:#e8f6ee;color:#257c4e}
 .status-badge.pending,.status-badge.unread{background:#fff2d9;color:#916315}
 .row-actions{display:flex;gap:12px;align-items:center}
@@ -277,12 +277,12 @@ dialog::backdrop{background:#15151588;backdrop-filter:blur(3px)}
 body.admin-body {
  --bg:#ffffff;
  --surface:#fff;
- --soft:#f6f6f5;
- --line:#dddedf;
+ --soft:#f6f7f8;
+ --line:#dee1e5;
  --ink:#1b212f;
- --muted:#50535a;
- --accent:#923c1a;
- --tint:#f9ece4;
+ --muted:#505761;
+ --accent:#233246;
+ --tint:#edf1f6;
  --heading:Georgia,"Times New Roman",serif;
  --body:"Segoe UI",Arial,sans-serif;
  --shadow:none;
@@ -297,7 +297,7 @@ body.admin-body {
 .admin-body :is(input,textarea,select):focus {border-color:var(--accent)}
 .admin-body .button:hover {box-shadow:none;transform:none;border-color:var(--accent);color:var(--accent)}
 .admin-body .button.primary {background:var(--accent);color:#fff}
-.admin-body .button.primary:hover {background:#6e2e17}
+.admin-body .button.primary:hover {background:#111b29}
 .admin-body small {color:var(--muted);font-weight:400}
 .admin-body .toast {background:var(--ink)}
 .admin-body .toast.error {background:#912e3c}

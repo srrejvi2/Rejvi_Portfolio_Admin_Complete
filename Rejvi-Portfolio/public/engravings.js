@@ -61,6 +61,6 @@ export function plate(project){
 export const seal=`<svg viewBox="0 0 120 120" aria-hidden="true" class="seal">
  <defs><path id="seal-ring" d="M60 60m-42 0a42 42 0 1 1 84 0a42 42 0 1 1-84 0"/></defs>
  <circle cx="60" cy="60" r="59" fill="var(--seal)"/>
- <g stroke="#faf9f7" fill="none" stroke-width=".7">${ring(60,60,54)}${ring(60,60,33)}
- ${repeat(16,i=>`<path d="M60 31L${i%2?63:61.5} 58L60 61L${i%2?57:58.5} 58Z" transform="rotate(${22.5*i} 60 60)" fill="${i%2?'none':'#faf9f7'}"/>`)}</g>
- <text fill="#faf9f7" font-size="9" letter-spacing="2.3" font-family="DM Sans, sans-serif"><textPath href="#seal-ring" textLength="262">SAMIUR RAHAMAN REJVI  •  PORTFOLIO  •  </textPath></text></svg>`;
+ <g stroke="#f9fafb" fill="none" stroke-width=".7">${ring(60,60,54)}${ring(60,60,33)}
+ ${repeat(16,i=>`<path d="M60 31L${i%2?63:61.5} 58L60 61L${i%2?57:58.5} 58Z" transform="rotate(${22.5*i} 60 60)" fill="${i%2?'none':'#f9fafb'}"/>`)}</g>
+ <text fill="#f9fafb" font-size="9" letter-spacing="2.3" font-family="DM Sans, sans-serif"><textPath href="#seal-ring" textLength="262">SAMIUR RAHAMAN REJVI  •  PORTFOLIO  •  </textPath></text></svg>`;

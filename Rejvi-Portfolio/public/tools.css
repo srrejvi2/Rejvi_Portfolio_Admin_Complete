@@ -1,6 +1,6 @@
 body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .portfolio-tool {
-  --tool-muted:var(--muted,#50535a);
+  --tool-muted:var(--muted,#505761);
   --tool-focus:color-mix(in srgb,var(--accent) 10%,var(--surface,var(--bg)));
   box-sizing:border-box;
   margin:auto;
@@ -64,8 +64,8 @@ body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .tool-form input { flex:1; min-width:0; height:2.5rem }
 .tool-form button { color:var(--accent); font-weight:600; min-height:2.5rem }
 .tool-terminal {
-  --tool-muted:#d6dad9; --line:#66716e; --accent:#83dfd1;
-  background:#16191d; color:#faf9f7; color-scheme:dark;
+  --tool-muted:#d5dde6; --line:#667382; --accent:#90c7ff;
+  background:#14171d; color:#f9fafb; color-scheme:dark;
 }
 .tool-terminal :is(.tool-log,.tool-form,.tool-suggestions) { font-family:ui-monospace,Consolas,monospace; font-size:.91rem }
 .tool-terminal .tool-log p { white-space:pre-wrap }
@@ -105,8 +105,8 @@ body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .gh-calendar li { padding-block:.48rem }
 .gh-calendar li,.gh-key span { background:color-mix(in srgb,var(--line) 55%,transparent); color:var(--muted) }
 :is(.gh-calendar,.gh-key) [data-level="1"] { color:var(--ink); background:color-mix(in srgb,var(--accent) 24%,var(--bg)) }
-:is(.gh-calendar,.gh-key) [data-level="2"] { color:#fff; background:#9c4a29 }
-:is(.gh-calendar,.gh-key) [data-level="3"] { color:#fff; background:#542916 }
+:is(.gh-calendar,.gh-key) [data-level="2"] { color:#fff; background:#426293 }
+:is(.gh-calendar,.gh-key) [data-level="3"] { color:#fff; background:#203653 }
 @media(max-width:760px) {
   .gh-columns { grid-template-columns:minmax(0,1fr) }
   .gh-page ul:not(.gh-languages) li { display:grid; justify-content:start }
