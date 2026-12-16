@@ -51,9 +51,13 @@ Save করুন। `DATA_DIR` লাগবে না।
 
 ## 4. Deploy
 
+**আগে থেকেই লাইভ সাইট থাকলে** আগের Supabase project, keys ও bucket-এর নাম অপরিবর্তিত রাখুন। `SUPABASE_INITIALIZE` সেট করবেন না। `npm run setup` পুরোনো অ্যাডমিন বদলে দিতে পারে। লগইনের ত্রুটি সারাতে এটি চালাবেন না। নতুন কোড production-এ প্রথমবার সেভ করার আগে প্রাইভেট বাকেটে মূল ফাইলের যাচাইকৃত কপি রাখে। এটি মিডিয়া ফাইলগুলোর ব্যাকআপ নয়। কেবল একটি সার্ভার ইনস্ট্যান্স চালান।
+
+**শুধু সম্পূর্ণ নতুন প্রজেক্টের জন্য** প্রথমবার `SUPABASE_INITIALIZE=1` দিন। সফল হলে ওই ভ্যারিয়েবল সরান। ডেটা ফাইল পড়তে সমস্যা হলে অ্যাপ স্থানীয় ফাইল দিয়ে সেটি প্রতিস্থাপন করবে না।
+
 GitHub-এ এই project push করার পর Render থেকে **Deploy latest commit** দিন।
 
-First start-এ app নিজে:
+শুধু নতুন প্রজেক্টের প্রথমবার অ্যাপ নিজে যা করবে
 
 - private `rejvi-state` bucket তৈরি করবে
 - public `rejvi-media` bucket তৈরি করবে
@@ -61,7 +65,7 @@ First start-এ app নিজে:
 - পুরোনো `data/uploads` files Supabase-এ upload করবে
 - website-এর `/uploads/...` references নতুন Supabase URLs-এ convert করবে
 
-Log-এ `Supabase initialized from existing SQLite data...` দেখলে migration complete হয়েছে।
+নতুন প্রজেক্টে মাইগ্রেশনের পর অ্যাপের স্টার্টআপ সম্পন্ন হয়েছে কি না এবং ডেটা ঠিক আছে কি না যাচাই করুন।
 
 ## 5. First deploy-এর পর test
 

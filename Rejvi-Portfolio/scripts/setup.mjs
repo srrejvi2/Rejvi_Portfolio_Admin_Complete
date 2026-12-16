@@ -20,4 +20,4 @@ try {
  db.exec('DELETE FROM sessions');
  await flushState();
  console.log(`\nAdmin saved${remoteStorage?' to Supabase':''}. Next: node server.mjs\nKeep that terminal open, then visit http://localhost:3000/admin`);
-}catch(e){console.error(e.message);process.exitCode=1;}finally{rl.close();await flushState().catch(()=>{});db.close();}
+}catch(e){console.error(e.message);process.exitCode=1;}finally{rl.close();db.close();}

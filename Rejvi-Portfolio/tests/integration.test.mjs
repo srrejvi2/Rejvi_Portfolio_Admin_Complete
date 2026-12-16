@@ -6,11 +6,11 @@ import {join,resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {randomBytes,scryptSync} from 'node:crypto';
-const dir=mkdtempSync(join(tmpdir(),'rejvi-test-')),origin='http://localhost:3187';
+const dir=mkdtempSync(join(tmpdir(),'rejvi-test-')),origin='http://127.0.0.1:3187';
 let child,cookie='',csrf='';
 async function req(path,method='GET',data,auth=true,extra={}){const r=await fetch(origin+path,{method,headers:{Origin:origin,'Content-Type':'application/json',...(auth?{Cookie:cookie,'X-CSRF-Token':csrf}:{}),...extra},...(data!==undefined?{body:JSON.stringify(data)}:{})});return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')};}
 test('portfolio security, content, inbox, upload and persistence',async()=>{try{
- child=spawn(process.execPath,['server.mjs'],{cwd:resolve('.'),env:{...process.env,DATA_DIR:dir,PORT:'3187',APP_ORIGIN:origin},stdio:'pipe'});
+ child=spawn(process.execPath,['server.mjs'],{cwd:resolve('.'),env:{HOST:'127.0.0.1',DATA_DIR:dir,PORT:'3187',APP_ORIGIN:origin},stdio:'pipe'});
  await new Promise((resolve,reject)=>{child.stdout.once('data',resolve);child.once('error',reject);child.once('exit',()=>reject(Error('Server exited early')));});
  const db=new DatabaseSync(join(dir,'portfolio.sqlite')),salt=randomBytes(24).toString('hex');db.prepare('INSERT INTO admin VALUES(1,?,?,?)').run('owner@example.com',salt,scryptSync('test-password-12345',salt,64).toString('hex'));db.close();
  assert.equal((await req('/api/admin/content')).status,401);
