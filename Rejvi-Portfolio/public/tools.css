@@ -1,6 +1,6 @@
 body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .portfolio-tool {
-  --tool-muted:var(--muted,#4c5b79);
+  --tool-muted:var(--muted,#50535a);
   --tool-focus:color-mix(in srgb,var(--accent) 10%,var(--surface,var(--bg)));
   box-sizing:border-box;
   margin:auto;
@@ -14,10 +14,10 @@ body:has(dialog.portfolio-tool[open]) { overflow:hidden }
   color:var(--ink);
   font:1rem/1.55 "Noto Sans Bengali",var(--body,system-ui,sans-serif);
   overflow-wrap:anywhere;
-  box-shadow:0 1.5rem 5rem #04143a26;
+  box-shadow:0 1.5rem 5rem #15151526;
 }
 .portfolio-tool[open] { display:flex; flex-direction:column }
-.portfolio-tool::backdrop { background:rgb(4 14 41 / 46%) }
+.portfolio-tool::backdrop { background:rgb(12 12 12 / 48%) }
 .portfolio-tool :is(button,input) { appearance:none; background:none; border:0; color:inherit; font:inherit; margin:0; padding:0 }
 .portfolio-tool button { cursor:pointer }
 .portfolio-tool p { color:inherit; font:inherit; line-height:inherit; margin:0 }
@@ -64,8 +64,8 @@ body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .tool-form input { flex:1; min-width:0; height:2.5rem }
 .tool-form button { color:var(--accent); font-weight:600; min-height:2.5rem }
 .tool-terminal {
-  --tool-muted:#c5d5f4; --line:#536c99; --accent:#72e1ff;
-  background:#0b1b3a; color:#f4f8ff; color-scheme:dark;
+  --tool-muted:#d6dad9; --line:#66716e; --accent:#83dfd1;
+  background:#16191d; color:#faf9f7; color-scheme:dark;
 }
 .tool-terminal :is(.tool-log,.tool-form,.tool-suggestions) { font-family:ui-monospace,Consolas,monospace; font-size:.91rem }
 .tool-terminal .tool-log p { white-space:pre-wrap }
@@ -105,8 +105,8 @@ body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .gh-calendar li { padding-block:.48rem }
 .gh-calendar li,.gh-key span { background:color-mix(in srgb,var(--line) 55%,transparent); color:var(--muted) }
 :is(.gh-calendar,.gh-key) [data-level="1"] { color:var(--ink); background:color-mix(in srgb,var(--accent) 24%,var(--bg)) }
-:is(.gh-calendar,.gh-key) [data-level="2"] { color:#fff; background:#3658c6 }
-:is(.gh-calendar,.gh-key) [data-level="3"] { color:#fff; background:#182d88 }
+:is(.gh-calendar,.gh-key) [data-level="2"] { color:#fff; background:#9c4a29 }
+:is(.gh-calendar,.gh-key) [data-level="3"] { color:#fff; background:#542916 }
 @media(max-width:760px) {
   .gh-columns { grid-template-columns:minmax(0,1fr) }
   .gh-page ul:not(.gh-languages) li { display:grid; justify-content:start }

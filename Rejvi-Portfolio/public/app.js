@@ -54,6 +54,10 @@ function pageLink(key,caption,cls=''){
  return `<a class="${cls}" data-route href="${esc(path)}" ${path===location.pathname?'aria-current="page"':''}>${esc(caption||pg?.label||editions[key])}${cls.includes('go')?arrow:''}</a>`;
 }
 const quick=(attr,title,svg)=>`<button type="button" class="quick" ${attr} aria-label="${title}" title="${title}">${SVG(svg)}</button>`;
+function syncThemeColor(){
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.content=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+}
 function frame(cleanup){
  const {profile:p,site:s,pages}=content;
  const doc=document.documentElement;
@@ -158,11 +162,12 @@ function frame(cleanup){
  };
  if(lang)$('#translation-language').onchange=e=>translatePage(e.target.value);
  if($('#pet-preference'))$('#pet-preference').onclick=()=>{localStorage.setItem('rejvi-pet',localStorage.getItem('rejvi-pet')==='on'?'off':'on');render();};
- if(!s.visitorTheme)delete doc.dataset.visitorTheme;
+ if(!s.visitorTheme){delete doc.dataset.visitorTheme;syncThemeColor();}
  if(s.visitorTheme){
    applyVisitorTheme();
    const button=$('#theme-tool');
    function styleButton(){
+     syncThemeColor();
      const dark=getComputedStyle(doc).colorScheme==='dark';
      button.innerHTML=dark?SVG('M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 0-10 0 5 5 0 1 0 10 0'):SVG('M21 14A9.2 9.2 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z');
      button.title=dark?'Light mode':'Dark mode';button.setAttribute('aria-label',button.title);
@@ -263,14 +268,14 @@ function portrait(root,cleanup){
    canvas.width=1104;canvas.height=1104;
    const out=canvas.getContext('2d');
    if(!out)return;
-   out.fillStyle='#081632';out.fillRect(0,0,1104,1104);
+   out.fillStyle='#131619';out.fillRect(0,0,1104,1104);
    out.font='bold 19px monospace';out.textBaseline='middle';
    const glyphs=' .,:-~+!=rox%8#@';
    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
      const k=(j*cols+i)*4;
      const light=(pixels[k]*.2126+pixels[k+1]*.7152+pixels[k+2]*.0722)/255;
      const tone=Math.min(1,light*1.18);
-     out.fillStyle=light>.8?'#ecfbff':light>.58?'#99eaff':light>.32?'#609fff':'#3d62c2';
+     out.fillStyle=light>.8?'#fff8ed':light>.58?'#f9c195':light>.32?'#da8b56':'#776350';
      out.fillText(glyphs[Math.round(tone*(glyphs.length-1))],i*12,(j+.5)*1104/rows);
    }
    button.hidden=canvas.hidden=false;
@@ -411,7 +416,14 @@ async function render(){
  main.innerHTML=html||notFound();
  const name=content.profile.name,title=article?.title||project?.title||pg?.label||editions[key]||main.querySelector('h1')?.textContent;
  document.title=path==='/'?name+' — '+content.site.title:title+' — '+name;
- if(content.site.maintenance){$('#header').replaceChildren();$('#footer').replaceChildren();return;}
+ if(content.site.maintenance){
+   const {theme,accent,visitorTheme}=content.site;
+   const root=document.documentElement;
+   root.dataset.theme=theme;root.dataset.accent=accent;
+   if(!visitorTheme)delete root.dataset.visitorTheme;
+   syncThemeColor();
+   $('#header').replaceChildren();$('#footer').replaceChildren();return;
+ }
  frame(cleanup);mountTools(content,articles,cleanup);
  const launch=()=>{
    if(id!==requestId)return;
@@ -501,7 +513,7 @@ function meshPane(){
     <g class="radio-waves" fill="none" stroke="currentColor" opacity=".2">${[34,54,74,94].map(r=>`<circle cx="58" cy="143" r="${r}"/><circle cx="562" cy="143" r="${r}"/>`).join('')}</g>
     <g class="relay-links"></g>
     <g id="relay-datum" fill="none" visibility="hidden">
-     <circle r="15" fill="#59e4ff" opacity=".28"/><circle r="7" fill="#59e4ff" stroke="#0b1b3a" stroke-width="2"/>
+     <circle r="15" fill="#ffae73" opacity=".28"/><circle r="7" fill="#ffae73" stroke="#16191d" stroke-width="2"/>
     </g>
    </svg>
    <div class="relay-points" translate="no"></div>
@@ -744,10 +756,10 @@ function transferPane() {
     return `<div class="tx-lane tx-${key}">
       <span>${label}</span>
       <svg viewBox="0 0 500 14" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 7H500" stroke="#ccdaff" opacity=".23" stroke-width="1"/>
+        <path d="M0 7H500" stroke="#d6d8d7" opacity=".23" stroke-width="1"/>
         <rect class="tx-whole" x="0" y="2" height="10" fill="currentColor" opacity=".28" />
         <rect class="tx-elapsed" x="0" y="2" height="10" fill="currentColor" />
-        ${key==='cloud'?'<path class="tx-split" stroke="#0b1b3a" stroke-width="3" d="M0 0V14"/>':''}
+        ${key==='cloud'?'<path class="tx-split" stroke="#16191d" stroke-width="3" d="M0 0V14"/>':''}
       </svg>
       <b class="tx-time" translate="no"></b></div>`;
   }
@@ -762,22 +774,22 @@ function transferPane() {
           <rect x="475" y="38" width="46" height="81" rx="6"/>
           <rect x="479" y="43" width="38" height="71" rx="3"/>
           <path d="M494 47H502M492 109H504"/>
-          <path class="tx-check" d="M488 78L495 85 508 70" stroke-width="3" stroke="#59e4ff"/>
-          <g stroke="#c3a5ff">
+          <path class="tx-check" d="M488 78L495 85 508 70" stroke-width="3" stroke="#ffae73"/>
+          <g stroke="#77dace">
             <rect x="254" y="8" width="52" height="16" rx="2"/><rect x="254" y="28" width="52" height="16" rx="2"/>
             <path d="M260 16H269M260 36H269M290 16H291M297 16H298M290 36H291M297 36H298"/>
             <path d="M251 26H235M309 26H325M280 44V50M271 50H289"/>
           </g>
         </g>
-        <g stroke-width="1.7" stroke="#c3a5ff" stroke-dasharray="4 5">
+        <g stroke-width="1.7" stroke="#77dace" stroke-dasharray="4 5">
           <path class="tx-uplink" d="M95 64C147 19 171 26 235 26"/>
           <path class="tx-downlink" d="M325 26C389 26 413 19 469 64"/>
         </g>
-        <path class="tx-peer" d="M95 86H469" stroke="#59e4ff" stroke-width="1.6"/>
-        <path d="M461 81L469 86 461 91" stroke="#59e4ff" stroke-width="1.6"/>
-        <path d="M227 21L235 26 227 31M466 55L469 64 460 62" stroke="#c3a5ff" stroke-width="1.6"/>
-        <g class="tx-packet-p" fill="#59e4ff"><circle r="13" opacity=".18"/><circle r="5" stroke="#0b1b3a" stroke-width="1.4"/></g>
-        <g class="tx-packet-s" fill="#c3a5ff"><circle r="13" opacity=".18"/><circle r="5" stroke="#0b1b3a" stroke-width="1.4"/></g>
+        <path class="tx-peer" d="M95 86H469" stroke="#ffae73" stroke-width="1.6"/>
+        <path d="M461 81L469 86 461 91" stroke="#ffae73" stroke-width="1.6"/>
+        <path d="M227 21L235 26 227 31M466 55L469 64 460 62" stroke="#77dace" stroke-width="1.6"/>
+        <g class="tx-packet-p" fill="#ffae73"><circle r="13" opacity=".18"/><circle r="5" stroke="#16191d" stroke-width="1.4"/></g>
+        <g class="tx-packet-s" fill="#77dace"><circle r="13" opacity=".18"/><circle r="5" stroke="#16191d" stroke-width="1.4"/></g>
       </svg>
       <div class="tx-times">${lane('direct','Direct P2P')}${lane('cloud','Via server')}</div>
       <div class="tx-result" role="status" aria-atomic="true"></div>
@@ -987,14 +999,14 @@ function mountPen(root,cleanup,scratch={}){
      if(show&&r*view.scale>1.6){
        const [ox,oy]=screen(x,y),[nx,ny]=screen(x+dx,y+dy);
        ctx.beginPath();ctx.arc(ox,oy,r*view.scale,0,tau);
-       ctx.lineWidth=.85;ctx.strokeStyle='rgba(167,157,255,.52)';ctx.stroke();
+       ctx.lineWidth=.85;ctx.strokeStyle='rgba(115,215,203,.58)';ctx.stroke();
        ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(nx,ny);
-       ctx.lineWidth=1;ctx.strokeStyle='rgba(216,231,255,.89)';ctx.stroke();
+       ctx.lineWidth=1;ctx.strokeStyle='rgba(226,234,231,.89)';ctx.stroke();
        if(r*view.scale>18){
          const angle=Math.atan2(dy,dx);
          ctx.beginPath();ctx.moveTo(nx,ny);
          for(const s of [-1,1])ctx.lineTo(nx-6*Math.cos(angle+s*.42),ny-6*Math.sin(angle+s*.42));
-         ctx.closePath();ctx.fillStyle='#ddeaff';ctx.fill();
+         ctx.closePath();ctx.fillStyle='#ece9e4';ctx.fill();
        }
      }
      x+=dx;y+=dy;
@@ -1026,17 +1038,17 @@ function mountPen(root,cleanup,scratch={}){
    if(drawing){
      ctx.beginPath();
      for(const [x,y] of drawing.points)ctx.lineTo(x,y);
-     ctx.strokeStyle='#59e4ff';ctx.lineWidth=2.2;ctx.stroke();
+     ctx.strokeStyle='#ffae73';ctx.lineWidth=2.2;ctx.stroke();
      return;
    }
    ctx.beginPath();ctx.setLineDash([2,4]);
    for(const [x,y] of original)ctx.lineTo(...screen(x,y));
-   ctx.strokeStyle='rgba(210,223,255,.74)';ctx.lineWidth=1.45;ctx.stroke();ctx.setLineDash([]);
+   ctx.strokeStyle='rgba(220,223,220,.74)';ctx.lineWidth=1.45;ctx.stroke();ctx.setLineDash([]);
    const pen=screen(...point(progress,true));
    ctx.beginPath();
    for(let i=0;i<=Math.floor(progress*700);i++)ctx.lineTo(...screen(...trace[i]));
-   ctx.lineTo(...pen);ctx.strokeStyle='#59e4ff';ctx.lineWidth=2.7;ctx.stroke();
-   ctx.beginPath();ctx.arc(...pen,4.6,0,tau);ctx.fillStyle='#f5faff';ctx.fill();ctx.strokeStyle='#025dad';ctx.lineWidth=1;ctx.stroke();
+   ctx.lineTo(...pen);ctx.strokeStyle='#ffae73';ctx.lineWidth=2.7;ctx.stroke();
+   ctx.beginPath();ctx.arc(...pen,4.6,0,tau);ctx.fillStyle='#fffdf9';ctx.fill();ctx.strokeStyle='#8d371b';ctx.lineWidth=1;ctx.stroke();
    time.value=Math.round(progress*1000);
    const pct=Math.min(progress===1?100:99,Math.round(progress*100))+'%';
    if(time.getAttribute('aria-valuetext')!==pct){time.setAttribute('aria-valuetext',pct);q('[data-fp-pct]').textContent=pct;}
@@ -1117,7 +1129,7 @@ function mountPen(root,cleanup,scratch={}){
    const x=Math.min(...xs),y=Math.min(...ys),dx=Math.max(...xs)-x,dy=Math.max(...ys)-y;
    const scale=940/Math.max(dx,dy,.00001);
    const d=trace.map(([a,b])=>[(30+(a-x)*scale).toFixed(2),(30+(b-y)*scale).toFixed(2)].join(' ')).join('L');
-   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(dx*scale+60)} ${Math.ceil(dy*scale+60)}"><path fill="none" stroke="#234cdc" stroke-linecap="round" stroke-linejoin="round" stroke-width="6" d="M${d}"/></svg>`;
+   const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(dx*scale+60)} ${Math.ceil(dy*scale+60)}"><path fill="none" stroke="#9e401e" stroke-linecap="round" stroke-linejoin="round" stroke-width="6" d="M${d}"/></svg>`;
    const link=document.createElement('a');
    link.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
    link.download='fourier-sketch.svg';link.click();
@@ -1258,7 +1270,9 @@ function beginIntro(){
 async function finishIntro(){await releaseIntro?.();}
 
 // Keep the loading screen in the visitor's chosen palette while content loads.
-if(localStorage.getItem('rejvi-visitor-theme')==='dark') document.documentElement.dataset.visitorTheme='dark';
+const initialTheme=localStorage.getItem('rejvi-visitor-theme');
+if(initialTheme==='dark'||initialTheme==='light')document.documentElement.dataset.visitorTheme=initialTheme;
+syncThemeColor();
 beginIntro();
 (async()=>{
  try{

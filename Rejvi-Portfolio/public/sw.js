@@ -1,4 +1,4 @@
-const CACHE='rejvi-portfolio-v17';
+const CACHE='rejvi-portfolio-v18';
 const SHELL=['/catalog.js','/academic.js','/cases.js','/tools.js','/qr.js','/engravings.js','/classic.css','/academic.css','/cases.css','/tools.css','/dm-sans.woff2','/newsreader.woff2','/newsreader-italic.woff2','/manifest.webmanifest','/','/style.css','/app.js','/shared.js','/theme.css','/favicon.png','/brand/SR_Rejvi_logo.png'];
 const PUBLIC_DATA=['/api/content','/api/articles'];
 
