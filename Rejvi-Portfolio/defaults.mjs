@@ -11,14 +11,19 @@ export const defaults={
 export function upgrade(c){
  const result={...structuredClone(defaults),...c};
  result.site={...defaults.site,...c.site};result.copy={...defaults.copy,...c.copy};
- if(c.site?.brandingVersion!=='sr-brand-v2'){result.site.logo='/brand/SR_Rejvi_logo.png';result.site.loaderLogo='/brand/SR_Rejvi_logo.png';result.site.favicon='/favicon.png';result.site.brandingVersion='sr-brand-v2';}
- const currentFaqs=Array.isArray(c.faqs)?c.faqs:[];const placeholderOnly=currentFaqs.length===0||currentFaqs.every(x=>!String(x?.title||'').trim()||/^new faq$/i.test(String(x.title).trim()));if(placeholderOnly)result.faqs=structuredClone(defaults.faqs);else{const seen=new Set(currentFaqs.map(x=>String(x.title||'').trim().toLowerCase()));result.faqs=[...currentFaqs,...defaults.faqs.filter(x=>!seen.has(x.title.toLowerCase()))].slice(0,200);}
+ // The original pre-contact template has empty contact fields and no
+ // editor metadata. Only that template needs the original one-time defaults.
+ const legacyTemplate=!c.profile?.contactVersion&&!Object.hasOwn(c.profile??{},'preferredContact')
+  &&!c.profile?.email&&!c.profile?.phone&&!c.profile?.linkedin&&!c.profile?.github;
+ if(legacyTemplate&&!c.site?.brandingVersion){result.site.logo='/brand/SR_Rejvi_logo.png';result.site.loaderLogo='/brand/SR_Rejvi_logo.png';result.site.favicon='/favicon.png';result.site.brandingVersion='sr-brand-v2';}
+ if(legacyTemplate&&!c.faqs?.length)result.faqs=structuredClone(defaults.faqs);
  result.profile={...c.profile,tagline:c.profile?.tagline??'I build for the web.\nI experiment with AI.',now:c.profile?.now??'Studying Computer Science and exploring practical AI automation.',phone:c.profile?.phone??'',timezone:c.profile?.timezone??'Asia/Kuala_Lumpur'};
- if(c.profile?.contactVersion!=='contact-v1'){
+ result.profile.contactVersion='contact-v1';
+ if(legacyTemplate){
   Object.assign(result.profile,{email:'samiurrahamanrejvi@gmail.com',phone:'+601136121380',timezone:'Asia/Kuala_Lumpur',github:'https://github.com/srrejvi2',linkedin:'https://www.linkedin.com/in/samiur-rahaman-rejvi-43a08a418/',resume:'/documents/Samiur_Rahaman_Rejvi_Professional_CV.pdf',preferredContact:'Email & WhatsApp',contactHours:'9:00 AM - 6:00 PM (MYT / Malaysia Time)',workPreference:'Any',workLocations:'Malaysia, Bangladesh, & Remote (Global)',opportunities:'Freelance · Full-time · Part-time · Remote · Collaboration · Research collaboration',contactVersion:'contact-v1'});
   const requiredSocials=[{label:'WhatsApp',url:'https://wa.me/601136121380'},{label:'Facebook',url:'https://www.facebook.com/srrejvi2002/'},{label:'Instagram',url:'https://www.instagram.com/srrejvi2002/'},{label:'X',url:'https://x.com/samiur2002'},{label:'Portfolio',url:'https://www.srrejvi.com'}];
   const byLabel=new Map((result.site.socials||[]).filter(x=>x?.label).map(x=>[String(x.label).toLowerCase(),x]));
-  for(const x of requiredSocials)byLabel.set(x.label.toLowerCase(),x);
+  for(const x of requiredSocials)if(!byLabel.has(x.label.toLowerCase()))byLabel.set(x.label.toLowerCase(),x);
   result.site.socials=[...byLabel.values()];
   result.pages=(result.pages||[]).map(pg=>pg.id==='contact'?{...pg,subtitle:"Have a web development project, AI bot idea, or job opportunity? Let's connect and build something great!"}:pg);
  }

@@ -1,8 +1,9 @@
+import {upgrade} from './defaults.mjs';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {randomBytes,scryptSync,timingSafeEqual,createHash} from 'node:crypto';
-import {db,root,dataDir,getContent,flushState,listMedia,saveMedia,removeMedia,remoteStorage,recordVisit,addSubscriber,removeSubscriber,listSubscribers,analyticsSummary} from './db.mjs';
+import {db,root,dataDir,getContent,withStorageRequest,flushState,listMedia,saveMedia,removeMedia,remoteStorage,recordVisit,addSubscriber,removeSubscriber,listSubscribers,analyticsSummary} from './db.mjs';
 import {validate,fail} from './validate.mjs';
 import {handleArticles} from './articles.mjs';
 const port=Number(process.env.PORT||3000), production=process.env.NODE_ENV==='production';
@@ -38,8 +39,16 @@ async function translateMany(texts,lang){const out=new Array(texts.length),worke
 
 function limit(key,max,ms){const now=Date.now();db.prepare('DELETE FROM limits WHERE expires<?').run(now);const r=db.prepare('SELECT * FROM limits WHERE key=?').get(key);if(r&&r.count>=max)fail(429,'Too many attempts. Please try again later.');if(r)db.prepare('UPDATE limits SET count=count+1 WHERE key=?').run(key);else db.prepare('INSERT INTO limits VALUES(?,1,?)').run(key,now+ms);}
 async function body(req){let n=0,chunks=[];for await(const c of req){n+=c.length;if(n>4*1024*1024)fail(413,'Request too large.');chunks.push(c);}try{return JSON.parse(Buffer.concat(chunks).toString());}catch{fail(400,'Invalid JSON.');}}
+// Persist a newly generated reaction key before accepting requests.
+await flushState();
 const server=http.createServer(async(req,res)=>{
- const send=(status,data)=>{Promise.resolve(flushState()).then(()=>{if(res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}).catch(err=>{console.error(err);if(!res.headersSent){res.writeHead(500,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify({error:'Persistent storage is temporarily unavailable.'}));}else res.end();});};
+ let response;
+ const send=(status,data)=>{response={status,data};};
+ const finish=()=>{
+  if(!response||res.writableEnded)return;
+  res.writeHead(response.status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+  res.end(JSON.stringify(response.data));
+ };
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
  if(production)res.setHeader('Strict-Transport-Security','max-age=31536000');
@@ -52,19 +61,26 @@ const server=http.createServer(async(req,res)=>{
   if(!incomingOrigin||(!configuredOrigins.has(incomingOrigin)&&!sameRequestOrigin))fail(403,'Origin rejected. Check APP_ORIGIN.');
  }
  if(mutation && !String(req.headers['content-type']).startsWith('application/json'))fail(415,'JSON required.');
+ // Read the request before joining the queue so a slow upload cannot hold it.
+ const parsed=remoteStorage&&mutation?await body(req):undefined;
+ const readBody=remoteStorage?async()=>parsed:body;
+ const route=async()=>{
  const token=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('session='))?.slice(8)||'';
  const session=token?db.prepare('SELECT * FROM sessions WHERE token=? AND expires>?').get(digest(token),Date.now()):null;
- const auth=()=>{if(!session)fail(401,'Please sign in.');if(mutation&&req.headers['x-csrf-token']!==session.csrf)fail(403,'Session verification failed. Reload and retry.');const next=Date.now()+SESSION_IDLE_MS;db.prepare('UPDATE sessions SET expires=? WHERE token=?').run(next,session.token);session.expires=next;res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`);};
+ const auth=()=>{if(!session)fail(401,'Please sign in.');if(mutation&&req.headers['x-csrf-token']!==session.csrf)fail(403,'Session verification failed. Reload and retry.');const next=Date.now()+SESSION_IDLE_MS;
+ // Parallel dashboard reads share the same fresh session.
+ if(remoteStorage&&next-session.expires<60000)return;
+ db.prepare('UPDATE sessions SET expires=? WHERE token=?').run(next,session.token);session.expires=next;res.setHeader('Set-Cookie',`session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`);};
  const ip=process.env.TRUST_PROXY==='1'?String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').at(-1).trim():req.socket.remoteAddress;
  if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
- if(path==='/api/translate'&&req.method==='POST'){limit('translate:'+ip,45,3600e3);const b=await body(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,e.message||'Translation service is unavailable.');}}
+ if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,e.message||'Translation service is unavailable.');}}
  if(path==='/api/content'&&req.method==='GET'){const c=getContent();c.projects=c.projects.filter(p=>p.published);c.pages=c.pages.filter(p=>p.visible);return send(200,c);}
  if(path==='/api/visit'&&req.method==='POST'){limit('visit:'+ip,180,3600e3);let id=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('sitevisitor='))?.slice(12)||'';if(!/^[a-f0-9]{48}$/.test(id)){id=randomBytes(24).toString('hex');res.setHeader('Set-Cookie',`sitevisitor=${id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000${production?'; Secure':''}`);}recordVisit(digest(id));return send(201,{ok:true});}
- if(path==='/api/subscribe'&&req.method==='POST'){limit('subscribe:'+ip,10,3600e3);const b=await body(req);if(!validEmail(b.email))fail(400,'Enter a valid email address.');addSubscriber(b.email);return send(201,{ok:true});}
- if(await handleArticles({path,req,res,body,send,auth,limit,ip,production}))return;
+ if(path==='/api/subscribe'&&req.method==='POST'){limit('subscribe:'+ip,10,3600e3);const b=await readBody(req);if(!validEmail(b.email))fail(400,'Enter a valid email address.');addSubscriber(b.email);return send(201,{ok:true});}
+ if(await handleArticles({path,req,res,body:readBody,send,auth,limit,ip,production}))return;
  if(path==='/api/login'&&req.method==='POST'){
  limit('login:'+ip,10,15*60e3);limit('login:global',200,15*60e3);
- const b=await body(req);const a=db.prepare('SELECT * FROM admin WHERE id=1').get();
+ const b=await readBody(req);const a=db.prepare('SELECT * FROM admin WHERE id=1').get();
  if(!a)fail(503,'Run npm run setup in the server terminal to create your administrator.');
  if(typeof b.password!=='string'||b.password.length>200||typeof b.email!=='string')fail(400,'Invalid credentials.');
  const h=scryptSync(b.password,a.salt,64);if(!timingSafeEqual(h,Buffer.from(a.hash,'hex'))||b.email.trim().toLowerCase()!==a.email)fail(401,'Email or password is incorrect.');
@@ -73,7 +89,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('Set-Cookie',`session=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${production?'; Secure':''}`);return send(200,{csrf,email:a.email,timeoutMinutes:30});
  }
  if(path==='/api/contact'&&req.method==='POST'){
- if(!getContent().site.contact)fail(403,'Contact form is disabled.');limit('contact:'+ip,5,3600e3);const b=await body(req);
+ if(!getContent().site.contact)fail(403,'Contact form is disabled.');limit('contact:'+ip,5,3600e3);const b=await readBody(req);
  if(b.website)return send(200,{ok:true});
  if(typeof b.name!=='string'||!b.name.trim()||b.name.length>100||!validEmail(b.email)||typeof b.message!=='string'||b.message.trim().length<10||b.message.length>5000)fail(400,'Use a valid email, a name, and a message of 10–5,000 characters.');
  db.prepare('INSERT INTO messages(name,email,message,created) VALUES(?,?,?,?)').run(b.name.trim(),b.email.trim(),b.message.trim(),new Date().toISOString());return send(201,{ok:true});
@@ -83,33 +99,33 @@ const server=http.createServer(async(req,res)=>{
  if(path==='/api/admin/session'&&req.method==='GET')return send(200,{csrf:session.csrf,email:db.prepare('SELECT email FROM admin').get().email});
  if(path==='/api/admin/content'&&req.method==='GET')return send(200,{...getContent(),_revision:digest(db.prepare('SELECT json FROM content WHERE id=1').get().json)});
  if(path==='/api/admin/content'&&req.method==='PUT'){
- const b=await body(req),old=db.prepare('SELECT json FROM content WHERE id=1').get().json;
- if(b._revision!==digest(old))fail(409,'Website content changed in another session. Reload the editor before saving.');
+ const b=await readBody(req),old=db.prepare('SELECT json FROM content WHERE id=1').get().json;
+ if(b?._revision!==digest(old))fail(409,'Website content changed in another session. Reload the editor before saving.');
  const c=validate(b),json=JSON.stringify(c);db.exec('BEGIN IMMEDIATE');try{db.prepare('INSERT INTO content_history(json,created) VALUES(?,?)').run(old,new Date().toISOString());db.prepare('UPDATE content SET json=? WHERE id=1').run(json);db.exec('DELETE FROM content_history WHERE id NOT IN (SELECT id FROM content_history ORDER BY id DESC LIMIT 20); COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return send(200,{ok:true,revision:digest(json)});
  }
  if(path==='/api/admin/history'&&req.method==='GET')return send(200,db.prepare('SELECT id,created FROM content_history ORDER BY id DESC').all());
  if(path==='/api/admin/analytics'&&req.method==='GET')return send(200,analyticsSummary());
  if(path==='/api/admin/subscribers'&&req.method==='GET')return send(200,listSubscribers());
  const subm=path.match(/^\/api\/admin\/subscribers\/(\d+)$/);if(subm&&req.method==='DELETE'){if(!removeSubscriber(Number(subm[1])))fail(404,'Subscriber not found.');return send(200,{ok:true});}
- const hm=path.match(/^\/api\/admin\/history\/(\d+)$/);if(hm&&req.method==='GET'){const h=db.prepare('SELECT * FROM content_history WHERE id=?').get(+hm[1]);if(!h)fail(404,'Revision not found.');return send(200,JSON.parse(h.json));}
+ const hm=path.match(/^\/api\/admin\/history\/(\d+)$/);if(hm&&req.method==='GET'){const h=db.prepare('SELECT * FROM content_history WHERE id=?').get(+hm[1]);if(!h)fail(404,'Revision not found.');return send(200,upgrade(JSON.parse(h.json)));}
  const mediaInUse=url=>{const contentJson=db.prepare('SELECT json FROM content WHERE id=1').get()?.json||'';if(contentJson.includes(url))return true;return !!db.prepare('SELECT 1 FROM articles WHERE cover=? OR body LIKE ? LIMIT 1').get(url,'%'+url+'%');};
  if(path==='/api/admin/media'&&req.method==='GET'){const files=(await listMedia()).map(file=>({...file,inUse:mediaInUse(file.url)}));return send(200,files.sort((a,b)=>String(b.created).localeCompare(String(a.created))));}
  const mediaDelete=path.match(/^\/api\/admin\/media\/([a-f0-9]+\.(?:png|jpg|webp|pdf))$/);
- if(mediaDelete&&req.method==='DELETE'){const b=await body(req),name=mediaDelete[1],file=(await listMedia()).find(x=>x.name===name);if(!file)fail(404,'File not found.');const inUse=mediaInUse(file.url);if(inUse&&!b.force)fail(409,'This file is still used on the website. Remove its reference first, or confirm permanent deletion.');if(!await removeMedia(name))fail(404,'File not found.');return send(200,{ok:true,url:file.url,inUse});}
- if(path==='/api/admin/account'&&req.method==='PUT'){const b=await body(req),a=db.prepare('SELECT * FROM admin WHERE id=1').get();if(!validEmail(b.email)||typeof b.password!=='string'||b.password.length>200)fail(400,'Enter a valid email and your current password.');if(!timingSafeEqual(scryptSync(b.password,a.salt,64),Buffer.from(a.hash,'hex')))fail(400,'Password is incorrect.');db.prepare('UPDATE admin SET email=? WHERE id=1').run(b.email.trim().toLowerCase());return send(200,{ok:true});}
+ if(mediaDelete&&req.method==='DELETE'){const b=await readBody(req),name=mediaDelete[1],file=(await listMedia()).find(x=>x.name===name);if(!file)fail(404,'File not found.');const inUse=mediaInUse(file.url);if(inUse&&!b.force)fail(409,'This file is still used on the website. Remove its reference first, or confirm permanent deletion.');if(!await removeMedia(name))fail(404,'File not found.');return send(200,{ok:true,url:file.url,inUse});}
+ if(path==='/api/admin/account'&&req.method==='PUT'){const b=await readBody(req),a=db.prepare('SELECT * FROM admin WHERE id=1').get();if(!validEmail(b.email)||typeof b.password!=='string'||b.password.length>200)fail(400,'Enter a valid email and your current password.');if(!timingSafeEqual(scryptSync(b.password,a.salt,64),Buffer.from(a.hash,'hex')))fail(400,'Password is incorrect.');db.prepare('UPDATE admin SET email=? WHERE id=1').run(b.email.trim().toLowerCase());return send(200,{ok:true});}
 
  if(path==='/api/admin/messages'&&req.method==='GET')return send(200,db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 1000').all());
  const mid=path.match(/^\/api\/admin\/messages\/(\d+)$/);
- if(mid&&req.method==='PATCH'){const b=await body(req);if(!['unread','read','archived'].includes(b.status))fail(400,'Invalid status.');db.prepare('UPDATE messages SET status=? WHERE id=?').run(b.status,Number(mid[1]));return send(200,{ok:true});}
+ if(mid&&req.method==='PATCH'){const b=await readBody(req);if(!['unread','read','archived'].includes(b.status))fail(400,'Invalid status.');db.prepare('UPDATE messages SET status=? WHERE id=?').run(b.status,Number(mid[1]));return send(200,{ok:true});}
  if(mid&&req.method==='DELETE'){db.prepare('DELETE FROM messages WHERE id=?').run(Number(mid[1]));return send(200,{ok:true});}
  if(path==='/api/admin/logout'&&req.method==='POST'){db.prepare('DELETE FROM sessions WHERE token=?').run(session.token);res.setHeader('Set-Cookie','session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return send(200,{ok:true});}
  if(path==='/api/admin/password'&&req.method==='PUT'){
- const b=await body(req),a=db.prepare('SELECT * FROM admin').get();if(typeof b.current!=='string'||b.current.length>200||typeof b.password!=='string'||b.password.length<12||b.password.length>200)fail(400,'Use a new password of 12–200 characters.');
+ const b=await readBody(req),a=db.prepare('SELECT * FROM admin').get();if(typeof b.current!=='string'||b.current.length>200||typeof b.password!=='string'||b.password.length<12||b.password.length>200)fail(400,'Use a new password of 12–200 characters.');
  if(!timingSafeEqual(scryptSync(b.current,a.salt,64),Buffer.from(a.hash,'hex')))fail(400,'Current password is incorrect.');
  const salt=randomBytes(24).toString('hex');db.prepare('UPDATE admin SET salt=?,hash=?').run(salt,scryptSync(b.password,salt,64).toString('hex'));db.exec('DELETE FROM sessions');return send(200,{ok:true});
  }
  if(path==='/api/admin/upload'&&req.method==='POST'){
- const b=await body(req);if(typeof b.data!=='string')fail(400,'Missing file.');const buf=Buffer.from(b.data,'base64');if(buf.length>2*1024*1024||buf.length<12)fail(400,'File must be less than 2 MB.');
+ const b=await readBody(req);if(typeof b.data!=='string')fail(400,'Missing file.');const buf=Buffer.from(b.data,'base64');if(buf.length>(remoteStorage?2000000:2*1024*1024)||buf.length<12)fail(400,'File must be less than 2 MB.');
  let ext='';if(buf.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))ext='png';else if(buf[0]===255&&buf[1]===216&&buf[2]===255)ext='jpg';else if(buf.toString('ascii',0,4)==='RIFF'&&buf.toString('ascii',8,12)==='WEBP')ext='webp';else if(buf.toString('ascii',0,5)==='%PDF-')ext='pdf';else fail(400,'Upload a PNG, JPEG, WebP, or PDF file.');
  const name=randomBytes(16).toString('hex')+'.'+ext,item=await saveMedia(name,buf);return send(201,{url:item.url});
  }
@@ -160,7 +176,22 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  file=resolve(root,'public',selected);}
  const bytes=await readFile(file);const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.pdf':'application/pdf','.txt':'text/plain','.woff2':'font/woff2'};
  const headers={'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':'no-cache'};if(path.startsWith('/documents/')&&extname(file)==='.pdf')headers['Content-Disposition']='attachment; filename="'+path.split('/').pop().replace(/[^a-zA-Z0-9_.-]/g,'_')+'"';res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:bytes);
- }catch(e){if(!res.headersSent)send(e.status||(e.code==='ENOENT'?404:500),{error:e.status?e.message:e.code==='ENOENT'?'File not found.':'Server error. Please try again.'});else res.end();if(!e.status&&e.code!=='ENOENT')console.error(e);}
+ };
+ const mutates=path.startsWith('/api/')&&path!=='/api/translate'&&(mutation||path.startsWith('/api/admin/'));
+ await withStorageRequest(mutates,route);
+ finish();
+ }catch(e){
+  if(res.headersSent){res.end();return;}
+  res.removeHeader('Set-Cookie');
+  const failure=e.code==='STORAGE_UNAVAILABLE';
+  if(failure)res.setHeader('Retry-After','5');
+  const status=e.status||(e.code==='ENOENT'?404:500);
+  const error=failure?'Storage is temporarily unavailable. Please try again shortly.':
+   e.status?e.message:status===404?'File not found.':'Server error. Please try again.';
+  send(status,{error,...(failure?{code:e.code}:{})});
+  finish();
+  if(!e.status&&e.code!=='ENOENT')console.error(e);
+ }
 });
 server.requestTimeout=15000;server.headersTimeout=10000;
 server.listen(port,process.env.HOST||'0.0.0.0',()=>console.log(`Rejvi Portfolio: ${canonicalOrigin}\nAdmin: ${canonicalOrigin}/admin`));

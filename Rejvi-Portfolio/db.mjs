@@ -3,26 +3,34 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync,readFileSync,existsSync,readdirSync,statSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomBytes} from 'node:crypto';
+import {createHash} from 'node:crypto';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {bundledArticles} from './article-seed.mjs';
 
 export const root=dirname(fileURLToPath(import.meta.url));
 export const dataDir=resolve(process.env.DATA_DIR||resolve(root,'data'));
 mkdirSync(dataDir,{recursive:true});
 
-const supabaseUrl=String(process.env.SUPABASE_URL||'').replace(/\/+$/,'');
+const supabaseUrl=String(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
 const supabaseKey=String(process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
 export const remoteStorage=Boolean(supabaseUrl&&supabaseKey);
 export const mediaBucket=process.env.SUPABASE_MEDIA_BUCKET||'rejvi-media';
 const stateBucket=process.env.SUPABASE_STATE_BUCKET||'rejvi-state';
 const stateObject='portfolio-state.json';
+if(Boolean(supabaseUrl)!==Boolean(supabaseKey))throw Error('Incomplete Supabase configuration. Refusing to switch databases.');
+if(remoteStorage&&stateBucket===mediaBucket)throw Error('Private state and public media must use different buckets.');
+const initializing=process.env.SUPABASE_INITIALIZE==='1';
 
 export let db;
-let state=null;
+let committed=null;
 let supabase=null;
 let dirty=false;
-let saveChain=Promise.resolve();
-let txBackup=null;
+const writes=new AsyncLocalStorage();
+let writeTail=Promise.resolve();
+const current=()=>writes.getStore()?.data??committed;
+const fingerprint=raw=>createHash('sha256').update(raw).digest('hex');
+let pendingBackup=null, lastHash=null, recheck=false;
 
 const clone=x=>structuredClone(x);
 const nextId=rows=>rows.length?Math.max(...rows.map(x=>Number(x.id)||0))+1:1;
@@ -38,53 +46,125 @@ function emptyState(){
  };
 }
 
+// Only supply absent legacy fields. Never silently replace a malformed collection.
 function ensureShape(s){
- const base=emptyState(),out={...base,...(s||{})};
- for(const k of ['sessions','messages','limits','articles','comments','reactions','content_history','media','subscribers','visitors'])if(!Array.isArray(out[k]))out[k]=[];
- if(!out.settings||typeof out.settings!=='object'||Array.isArray(out.settings))out.settings={};
- if(typeof out.content!=='string')out.content=JSON.stringify(out.content||JSON.parse(base.content));
+ if(!s||typeof s!=='object'||Array.isArray(s)||!s.content||Number(s.version)>4)
+  throw Error('Unrecognized portfolio state. Storage left unchanged.');
+ const out={...emptyState(),...s};
+ for(const key of ['sessions','messages','limits','articles','comments','reactions','content_history','media','subscribers','visitors']){
+  if(!Array.isArray(out[key])||out[key].some(item=>!item||typeof item!=='object'||Array.isArray(item)))
+   throw Error('Invalid state collection: '+key);
+ }
+ if(!out.settings||typeof out.settings!=='object'||Array.isArray(out.settings))throw Error('Invalid state settings.');
+ if(out.admin!==null&&(!out.admin?.email||!out.admin.salt||!out.admin.hash))throw Error('Invalid owner record.');
+ if(typeof out.content!=='string')out.content=JSON.stringify(out.content);
+ const c=JSON.parse(out.content);
+ if(!c?.profile||typeof c.profile!=='object'||!Array.isArray(c.projects))throw Error('Invalid portfolio content.');
  out.version=4;
  return out;
 }
 
+class StorageFailure extends Error {
+ constructor(operation,error){
+  super('Storage temporarily unavailable. Please retry in a moment.');
+  this.status=503;
+  this.code='STORAGE_UNAVAILABLE';
+  // Do not print keys, URLs, request bodies or account details.
+  console.error('Storage operation failed:',operation,Number(error?.statusCode)||Number(error?.status)||'network');
+ }
+}
+function statusOf(e){return Number(e?.statusCode)||Number(e?.status)||0;}
+async function attempt(operation,call){
+ for(let i=0;;i++){
+  let result;
+  try{result=await call();}catch(error){result={error};}
+  if(!result.error)return result;
+  const status=statusOf(result.error);
+  if(i>=2||(status&&status<500&&![408,425,429].includes(status)))return result;
+  console.warn('Temporary storage failure:',operation,status||'network','retry',i+1);
+  await sleep(250*(2**i)+Math.floor(Math.random()*75));
+ }
+}
+const privateFiles=()=>supabase.storage.from(stateBucket);
+const readRemote=()=>attempt('read state',()=>privateFiles().download(stateObject,{cacheNonce:String(Date.now())}));
+const jsonOptions={contentType:'application/json',cacheControl:'0',upsert:false};
+
+// One immutable recovery copy, in the same private bucket, before the first
+// production update. The file is addressed by its checksum and never replaced.
+async function protectOriginal(){
+ if(!pendingBackup)return;
+ const {raw,path}=pendingBackup;
+ const saved=await attempt('backup',()=>privateFiles().upload(path,Buffer.from(raw),jsonOptions));
+ if(saved.error&&![400,409].includes(statusOf(saved.error)))throw new StorageFailure('backup',saved.error);
+ const check=await attempt('check backup',()=>privateFiles().download(path));
+ if(check.error||fingerprint(await check.data.text())!==fingerprint(raw))throw new StorageFailure('check backup',check.error);
+ pendingBackup=null;
+ console.log('Verified private pre-update portfolio backup.');
+}
+
+async function loadSnapshot(raw){
+  committed=ensureShape(JSON.parse(raw));
+  lastHash=fingerprint(raw);
+  recheck=true;
+  if(process.env.NODE_ENV==='production'&&!committed.preRepairBackup){
+   const path='backups/pre-repair-'+lastHash+'.json';
+   pendingBackup={raw,path};
+   committed.preRepairBackup=path;
+   try{await protectOriginal();}catch{console.warn('Backup pending. Writes require a verified backup.');}
+  }
+}
+
 async function initSupabase(){
  const {createClient}=await import('@supabase/supabase-js');
- supabase=createClient(supabaseUrl,supabaseKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
- async function ensureBucket(name,isPublic,opts={}){
-  const {data,error}=await supabase.storage.getBucket(name);
+ const boundedFetch=(url,options={})=>{
+  const timeout=AbortSignal.timeout(8000);
+  return fetch(url,{...options,signal:options.signal?AbortSignal.any([options.signal,timeout]):timeout});
+ };
+ supabase=createClient(supabaseUrl,supabaseKey,{global:{fetch:boundedFetch},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ async function ensureBucket(name,isPublic,opts){
+  const {data,error}=await attempt('check bucket',()=>supabase.storage.getBucket(name));
   if(!error&&data){
-   if(Boolean(data.public)!==Boolean(isPublic))await supabase.storage.updateBucket(name,{public:isPublic,...opts});
+   if(data.public!==isPublic)throw Error('Unexpected bucket privacy. No permissions were changed.');
    return;
   }
+  if(!initializing||statusOf(error)!==404)throw new StorageFailure('check bucket',error);
   const created=await supabase.storage.createBucket(name,{public:isPublic,...opts});
-  if(created.error&&!/already exists|duplicate/i.test(created.error.message||''))throw new Error(`Supabase bucket ${name}: ${created.error.message}`);
+  if(created.error)throw new StorageFailure('create bucket',created.error);
  }
  await ensureBucket(stateBucket,false,{fileSizeLimit:'5MB',allowedMimeTypes:['application/json']});
  await ensureBucket(mediaBucket,true,{fileSizeLimit:'2MB',allowedMimeTypes:['image/png','image/jpeg','image/webp','application/pdf']});
-
- const downloaded=await supabase.storage.from(stateBucket).download(stateObject);
+ const downloaded=await readRemote();
  if(!downloaded.error){
-  state=ensureShape(JSON.parse(await downloaded.data.text()));
+  const raw=await downloaded.data.text();
+  await loadSnapshot(raw);
+  console.log('Existing private portfolio state loaded.');
   return;
  }
- if(!/not found|does not exist|404|object/i.test(downloaded.error.message||''))throw new Error(`Cannot load Supabase state: ${downloaded.error.message}`);
- state=await migrateLegacyState();
- state=ensureShape(state);
- dirty=true;
- await flushState();
+ const err=downloaded.error;
+ if(!initializing||statusOf(err)!==404||!(err.code==='NoSuchKey'||/^object not found[.]?$/i.test(err.message||'')))
+  throw new StorageFailure('load existing state',err);
+ committed=ensureShape(await migrateLegacyState());
+ const raw=JSON.stringify(committed);
+ const result=await privateFiles().upload(stateObject,Buffer.from(raw),jsonOptions);
+ if(result.error)throw new StorageFailure('create state',result.error);
+ lastHash=fingerprint(raw);
 }
 
-function safeAll(db,sql){try{return db.prepare(sql).all();}catch{return [];}}
-function safeGet(db,sql){try{return db.prepare(sql).get();}catch{return undefined;}}
+function safeAll(db,sql){try{return db.prepare(sql).all();}catch(err){if(/no such table:/i.test(err.message))return [];throw err;}}
+function safeGet(db,sql){return db.prepare(sql).get();}
 
 async function migrateLegacyState(){
  const s=emptyState();
  const dbPath=resolve(dataDir,'portfolio.sqlite');
  if(existsSync(dbPath)){
   const legacy=new DatabaseSync(dbPath,{readOnly:true});
-  const content=safeGet(legacy,'SELECT json FROM content WHERE id=1');if(content?.json)s.content=content.json;
+  const content=safeGet(legacy,'SELECT json FROM content WHERE id=1');
+  if(!content?.json)throw Error('Legacy content is missing.');
+  s.content=content.json;
   s.admin=safeGet(legacy,'SELECT * FROM admin WHERE id=1')||null;
   s.messages=safeAll(legacy,'SELECT * FROM messages');
+  s.visitors=safeAll(legacy,'SELECT * FROM visitors');
+  s.subscribers=safeAll(legacy,'SELECT * FROM subscribers');
   s.articles=safeAll(legacy,'SELECT * FROM articles');
   s.comments=safeAll(legacy,'SELECT * FROM comments');
   s.reactions=safeAll(legacy,'SELECT * FROM reactions');
@@ -99,8 +179,11 @@ async function migrateLegacyState(){
   for(const name of readdirSync(uploadDir)){
    if(!/^[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(name))continue;
    const filePath=resolve(uploadDir,name),buf=readFileSync(filePath),mime=mimeFromName(name);
-   const up=await supabase.storage.from(mediaBucket).upload(name,buf,{contentType:mime,upsert:true,cacheControl:'31536000'});
-   if(up.error){console.error(`Could not migrate ${name}: ${up.error.message}`);continue;}
+   const up=await supabase.storage.from(mediaBucket).upload(name,buf,{contentType:mime,upsert:false,cacheControl:'31536000'});
+   if(up.error){
+    const existing=await supabase.storage.from(mediaBucket).download(name);
+    if(existing.error||!Buffer.from(await existing.data.arrayBuffer()).equals(buf))throw new StorageFailure('copy media',up.error);
+   }
    const url=publicMediaUrl(name),st=statSync(filePath);
    replacements.set('/uploads/'+name,url);
    s.media.push({name,url,size:st.size,created:st.mtime.toISOString(),mime});
@@ -120,19 +203,85 @@ async function migrateLegacyState(){
 function publicMediaUrl(name){return `${supabaseUrl}/storage/v1/object/public/${encodeURIComponent(mediaBucket)}/${encodeURIComponent(name)}`;}
 function mimeFromName(name){return name.endsWith('.png')?'image/png':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.webp')?'image/webp':'application/pdf';}
 
-export async function flushState(){
- if(!remoteStorage||!dirty)return saveChain;
- const snapshot=JSON.stringify(state);
- dirty=false;
- saveChain=saveChain.then(async()=>{
-  const r=await supabase.storage.from(stateBucket).upload(stateObject,new Blob([snapshot],{type:'application/json'}),{contentType:'application/json',upsert:true,cacheControl:'0'});
-  if(r.error){dirty=true;throw new Error(`Supabase state save failed: ${r.error.message}`);}
- });
- return saveChain;
+async function persist(data){
+ await protectOriginal();
+ const raw=JSON.stringify(data),hash=fingerprint(raw);
+ // On a rolling deploy or after a lost response, do not overwrite a newer snapshot.
+ if(recheck){
+  const check=await readRemote();
+  if(check.error)throw new StorageFailure('verify current state',check.error);
+  const fresh=await check.data.text();
+  if(fingerprint(fresh)!==lastHash){
+   // A previous instance may have finished a write during deployment.
+   // Discard this draft and revalidate both identity and revision on retry.
+   await loadSnapshot(fresh);
+   throw new StorageFailure('state changed externally; snapshot reloaded',{status:409});
+  }
+  recheck=false;
+ }
+ const bytes=Buffer.from(raw);
+ const result=await attempt('save state',()=>privateFiles().upload(stateObject,bytes,{...jsonOptions,upsert:true}));
+ if(result.error){
+  recheck=true;
+  // A timeout may occur after the server has already stored the new file.
+  const status=statusOf(result.error);
+  if(!status||status>=500||status===408){
+   const check=await readRemote();
+   if(!check.error&&fingerprint(await check.data.text())===hash){
+    lastHash=hash;recheck=false;return;
+   }
+  }
+  throw new StorageFailure('save state',result.error);
+ }
+ lastHash=hash;
 }
-function markDirty(){if(remoteStorage)dirty=true;}
+
+// Single Render instance. Each writer owns its draft and waits for persistence.
+// Readers continue using the last successful state. A rejection only affects
+// the caller, never the promise used to schedule the next operation.
+export function withStorageRequest(write,handle){
+ if(!remoteStorage||!write)return handle();
+ const run=writeTail.then(async()=>{
+  const base=committed;
+  const draft={data:clone(base),dirty:false};
+  try{
+   await writes.run(draft,handle);
+   if(draft.dirty){
+    await persist(draft.data);
+    const before=committed;
+    committed=draft.data;
+    // Explicit owner deletes only. Never remove a file if the state write failed.
+    if(draft.remove){
+     const r=await supabase.storage.from(mediaBucket).remove([draft.remove]);
+     if(r.error){
+      await persist(before);
+      committed=before;
+      throw new StorageFailure('media removal',r.error);
+     }
+    }
+   }
+  }finally{
+   // Count failed sign-ins even when a request or save fails.
+   if(committed===base)committed.limits=draft.data.limits;
+  }
+ });
+ writeTail=run.catch(()=>{});
+ return run;
+}
+// Startup and CLI only. HTTP changes are committed at the request boundary.
+export async function flushState(){
+ if(!remoteStorage||!dirty)return;
+ await persist(committed);
+ dirty=false;
+}
+function markDirty(){
+ const draft=writes.getStore();
+ if(draft)draft.dirty=true;
+ else if(remoteStorage)dirty=true;
+}
 
 export async function listMedia(){
+ const state=current();
  if(remoteStorage)return clone(state.media).sort((a,b)=>String(b.created).localeCompare(String(a.created)));
  const {readdir,stat,mkdir}=await import('node:fs/promises');
  await mkdir(resolve(dataDir,'uploads'),{recursive:true});
@@ -140,18 +289,22 @@ export async function listMedia(){
  return Promise.all(names.filter(n=>/^[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(n)).map(async name=>{const f=await stat(resolve(dataDir,'uploads',name));return {name,url:'/uploads/'+name,size:f.size,created:f.mtime.toISOString(),mime:mimeFromName(name)};}));
 }
 export async function saveMedia(name,buf){
+ const state=current();
  const mime=mimeFromName(name);
  if(remoteStorage){
   const up=await supabase.storage.from(mediaBucket).upload(name,buf,{contentType:mime,upsert:false,cacheControl:'31536000'});
-  if(up.error)throw new Error(`Media upload failed: ${up.error.message}`);
-  const item={name,url:publicMediaUrl(name),size:buf.length,created:nowIso(),mime};state.media.push(item);markDirty();await flushState();return clone(item);
+  if(up.error)throw new StorageFailure('media upload',up.error);
+  const item={name,url:publicMediaUrl(name),size:buf.length,created:nowIso(),mime};state.media.push(item);markDirty();return clone(item);
  }
  const {mkdir,writeFile}=await import('node:fs/promises');await mkdir(resolve(dataDir,'uploads'),{recursive:true});await writeFile(resolve(dataDir,'uploads',name),buf);return {name,url:'/uploads/'+name,size:buf.length,created:nowIso(),mime};
 }
 export async function removeMedia(name){
+ const state=current();
  if(remoteStorage){
-  const r=await supabase.storage.from(mediaBucket).remove([name]);if(r.error)throw new Error(`Media delete failed: ${r.error.message}`);
-  const before=state.media.length;state.media=state.media.filter(x=>x.name!==name);if(before===state.media.length)return false;markDirty();await flushState();return true;
+  const draft=writes.getStore();
+  if(!draft)throw Error('Media removal requires a storage transaction.');
+  draft.remove=name;
+  const before=state.media.length;state.media=state.media.filter(x=>x.name!==name);if(before===state.media.length)return false;markDirty();return true;
  }
  const {unlink}=await import('node:fs/promises');try{await unlink(resolve(dataDir,'uploads',name));return true;}catch(e){if(e.code==='ENOENT')return false;throw e;}
 }
@@ -160,6 +313,7 @@ function normalize(sql){return String(sql).replace(/\s+/g,' ').trim();}
 function sortDesc(rows,...keys){return rows.sort((a,b)=>{for(const k of keys){const av=a[k]??'',bv=b[k]??'';if(av>bv)return -1;if(av<bv)return 1;}return 0;});}
 function likeMatch(value,pattern){const needle=String(pattern||'').replace(/^%|%$/g,'');return String(value||'').includes(needle);}
 function getStmt(sql){
+ const state=current();
  const q=normalize(sql),low=q.toLowerCase();
  return {
   get(...p){
@@ -234,13 +388,12 @@ function getStmt(sql){
 }
 
 function remoteExec(sql){
+ const state=current();
  const q=normalize(sql),low=q.toLowerCase();
  if(low.startsWith('pragma ')||low.startsWith('create table ')||low.includes('create table if not exists')||low.startsWith('create index '))return;
- if(low==='begin immediate'){txBackup=clone(state);return;}
- if(low==='rollback'){if(txBackup){state=txBackup;txBackup=null;markDirty();}return;}
- if(low==='commit'){txBackup=null;return;}
+ if(['begin immediate','rollback','commit'].includes(low))return; // isolated draft above
  if(low==='delete from sessions'){state.sessions=[];markDirty();return;}
- if(low.includes('delete from content_history where id not in')){state.content_history=sortDesc([...state.content_history],'id').slice(0,20);txBackup=null;markDirty();return;}
+ if(low.includes('delete from content_history where id not in')){state.content_history=sortDesc([...state.content_history],'id').slice(0,20);markDirty();return;}
  // Initial schema creation can arrive as a multi-statement string in compatibility paths.
  if(low.includes('create table'))return;
  throw new Error(`Unsupported remote DB exec: ${q}`);
@@ -276,6 +429,7 @@ export const getContent=()=>upgrade(JSON.parse(db.prepare('SELECT json FROM cont
 
 
 export function recordVisit(visitor){
+ const state=current();
  const now=nowIso(),key=String(visitor||'').slice(0,128);if(!key)return;
  if(remoteStorage){
   const row=state.visitors.find(x=>x.visitor===key);
@@ -287,19 +441,23 @@ export function recordVisit(visitor){
  else db.prepare('INSERT INTO visitors(visitor,first_seen,last_seen,visits) VALUES(?,?,?,1)').run(key,now,now);
 }
 export function addSubscriber(email){
+ const state=current();
  const value=String(email||'').trim().toLowerCase(),now=nowIso();if(!value)return false;
- if(remoteStorage){const old=state.subscribers.find(x=>x.email===value);if(old){old.status='active';return false;}state.subscribers.push({id:nextId(state.subscribers),email:value,status:'active',created:now});markDirty();return true;}
+ if(remoteStorage){const old=state.subscribers.find(x=>x.email===value);if(old){if(old.status!=='active'){old.status='active';markDirty();}return false;}state.subscribers.push({id:nextId(state.subscribers),email:value,status:'active',created:now});markDirty();return true;}
  try{db.prepare("INSERT INTO subscribers(email,status,created) VALUES(?,'active',?)").run(value,now);return true;}catch{return false;}
 }
 export function removeSubscriber(id){
+ const state=current();
  const n=Number(id);if(remoteStorage){const before=state.subscribers.length;state.subscribers=state.subscribers.filter(x=>Number(x.id)!==n);if(before!==state.subscribers.length)markDirty();return before!==state.subscribers.length;}
  return db.prepare('DELETE FROM subscribers WHERE id=?').run(n).changes>0;
 }
 export function listSubscribers(){
+ const state=current();
  if(remoteStorage)return clone([...state.subscribers].sort((a,b)=>String(b.created).localeCompare(String(a.created))));
  return db.prepare('SELECT * FROM subscribers ORDER BY id DESC').all();
 }
 export function analyticsSummary(){
+ const state=current();
  let visitors,subscribers;
  if(remoteStorage){visitors=state.visitors;subscribers=state.subscribers;}else{visitors=db.prepare('SELECT * FROM visitors').all();subscribers=db.prepare('SELECT * FROM subscribers').all();}
  return {uniqueVisitors:visitors.length,totalVisits:visitors.reduce((n,x)=>n+Number(x.visits||0),0),subscribers:subscribers.filter(x=>x.status!=='removed').length};

@@ -8,7 +8,7 @@ export const url=(v,asset=false)=>{v=str(v??'',2048);const localAsset=asset&&(/^
 const arr=(x,max=200)=>{if(!Array.isArray(x)||x.length>max)fail(400,`Expected a list with at most ${max} entries.`);return x;};
 const record=x=>{if(!x||typeof x!=='object'||Array.isArray(x))fail(400,'Invalid record.');return x;};
 function valField(f,v){if(['url','github','linkedin'].includes(f))return url(v);if(['photo','resume','image','logo','loaderLogo','favicon'].includes(f))return url(v,true);if(f==='gallery')return str(v).split('\n').filter(Boolean).map(x=>url(x,true)).join('\n');return str(v??'');}
-export function validate(data){record(data);record(data.profile);record(data.site);record(data.copy);const c={profile:{},site:{},copy:{},pages:[],sections:[]};
+export function validate(data){record(data);record(data.profile);record(data.site);record(data.copy);const c={profile:{contactVersion:'contact-v1'},site:{},copy:{},pages:[],sections:[]};
 for(const f of Object.keys(profileFields))c.profile[f]=valField(f,data.profile[f]);
 if(!c.profile.name||!c.profile.headline)fail(400,'Profile name and headline are required.');if(c.profile.email&&!email(c.profile.email))fail(400,'Invalid public email.');
 for(const [k,v] of Object.entries(defaults.site)){if(Array.isArray(v))continue;c.site[k]=typeof v==='boolean'?data.site[k]===true:valField(k,data.site[k]??v);}
