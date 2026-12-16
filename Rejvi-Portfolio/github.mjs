@@ -18,7 +18,7 @@ const eventNames = new Map([
 
 async function readPublic(url) {
   const response = await fetch(url, {
-    signal: AbortSignal.timeout(4200), credentials: 'omit', redirect: 'error',
+    signal: AbortSignal.timeout(18000), credentials: 'omit', redirect: 'error',
     headers: {
       accept: 'application/vnd.github+json',
       'user-agent': 'srrejvi2-public-portfolio',
