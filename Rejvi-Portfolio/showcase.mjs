@@ -2,6 +2,7 @@
 // Arrow-separated steps are plain text and remain editable in the studio.
 export const portfolioProjects = [
   {
+    url: 'https://share-and-drop.onrender.com/', github: 'https://github.com/srrejvi2/share-and-drop',
     id: 'share-and-drop', title: 'Share & Drop', category: 'Peer-to-peer web', demo: 'transfer',
     stack: 'JavaScript, Peer-to-peer networking, QR codes, Render',
     description: 'I wanted to move files from my laptop to a phone without sending them to myself. One QR code opens a temporary sharing session for nearby receivers.',

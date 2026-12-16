@@ -471,7 +471,7 @@ function githubSummary(data) {
 async function loadGitHub(container, signal) {
   try {
     const response = await fetch('/api/github', {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(8500)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(23000)]),
       credentials: 'omit', redirect: 'error', cache: 'no-store'
     });
     if (!response.ok) throw Error('Unavailable');

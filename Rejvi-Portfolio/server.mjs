@@ -121,7 +121,13 @@ const server=http.createServer({
  if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
  if(await handleSecurity({path,req,res,readBody,send,auth,session,token,ip,limit}))return;
  if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,'Translation service is unavailable. Please try again shortly.');}}
- if(path==='/api/content'&&req.method==='GET'){return send(200,forReaders(getContent()));}
+ if(path==='/api/content'&&req.method==='GET'){
+   const c=forReaders(getContent());
+   // Never block portfolio views on third-party activity. The same in-flight
+   // lookup services all readers and the dedicated GitHub page.
+   if(production&&process.env.RENDER==='true'&&c.site.githubEnabled&&!c.site.maintenance)void getGitHub();
+   return send(200,c);
+ }
  if(path==='/api/subscribe'&&req.method==='POST'){limit('subscribe:'+ip,10,3600e3);const b=await readBody(req);if(!validEmail(b.email))fail(400,'Enter a valid email address.');addSubscriber(b.email);return send(201,{ok:true});}
  if((path.startsWith('/api/articles')||path.startsWith('/api/admin/'))&&await handleArticles({path,req,res,body:readBody,send,auth,limit,ip,production}))return;
  if(path==='/api/contact'&&req.method==='POST'){
