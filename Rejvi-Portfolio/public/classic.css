@@ -191,14 +191,15 @@ html:root .eyebrow,.overline,.folio-meta,.links-grid strong{color:var(--accent);
 
 
 /* An ink-and-paper opening for full page visits. */
+@media(scripting:none){#main>.loading{display:none}}
 #site-loader:not([open]){display:none}
 #site-loader[open]{
- position:fixed;inset:0;display:grid;place-items:center;
+ position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
  box-sizing:border-box;margin:0;padding:0;border:0;border-radius:0;
- width:100%;height:100%;max-width:none;max-height:none;
+ width:100%;height:100%;height:100dvh;max-width:none;max-height:none;
  overflow:hidden;overscroll-behavior:contain;
  background:var(--bg,#ffffff);color:var(--accent,#263649);
- transition:opacity .3s ease;
+ transition:opacity .2s ease;
 }
 #site-loader::backdrop{background:transparent}
 #site-loader .intro-card{
@@ -206,8 +207,14 @@ html:root .eyebrow,.overline,.folio-meta,.links-grid strong{color:var(--accent);
  transform:translateY(-2vh);transition:transform .34s cubic-bezier(.22,.6,.28,1);
 }
 #site-loader .intro-logo{
- width:100%;height:auto;aspect-ratio:945/255;object-fit:contain;
- animation:intro-imprint .75s cubic-bezier(.18,.71,.22,1) both;
+ display:block;width:100%;height:auto;aspect-ratio:945/255;object-fit:contain;
+ font:650 clamp(1.75rem,8vw,3.6rem)/1.1 "DM Sans",Arial,sans-serif;
+ color:var(--ink);
+}
+#site-loader .intro-wordmark{
+ display:grid;place-items:center;aspect-ratio:945/255;
+ font:650 clamp(1.75rem,8vw,3.6rem)/1.1 "DM Sans",Arial,sans-serif;
+ color:var(--ink);letter-spacing:-.05em;
 }
 #site-loader .intro-rule{
  height:2px;margin:clamp(18px,3.6vh,32px) 4% 18px;
@@ -228,9 +235,9 @@ html:root .eyebrow,.overline,.folio-meta,.links-grid strong{color:var(--accent);
 #site-loader.started .intro-rule i{left:87%}
 #site-loader.ready .intro-rule i{left:100%;transition-duration:.22s}
 #intro-message{
- display:block;outline:none;color:var(--muted,#505761);
- font:500 clamp(.78rem,2.9vw,.89rem)/1.5 "DM Sans",Arial,sans-serif;
- letter-spacing:.045em;animation:intro-caption .46s .15s both;
+ display:block;outline:none;color:var(--ink,#1b212f);
+ font:500 clamp(.94rem,3.4vw,1.05rem)/1.5 "DM Sans",Arial,sans-serif;
+ letter-spacing:.015em;text-wrap:balance;
 }
 #site-loader .intro-skip{
  position:absolute;right:clamp(16px,4vw,60px);bottom:max(13px,3vh,env(safe-area-inset-bottom));
@@ -242,13 +249,8 @@ html:root .eyebrow,.overline,.folio-meta,.links-grid strong{color:var(--accent);
 #site-loader .intro-skip:hover svg{transform:translateX(3px)}
 #site-loader.leaving{opacity:0}
 #site-loader.leaving .intro-card{transform:translateY(-4vh)}
-@keyframes intro-imprint{
- from{opacity:.15;transform:translateY(6px);clip-path:inset(0 90% 0 0)}
- 55%{opacity:1}
- to{opacity:1;transform:translateY(0);clip-path:inset(0)}
-}
-@keyframes intro-caption{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
-@media(max-height:360px){#site-loader .intro-card{width:min(58vw,60vh)}}
+@media(max-height:360px){#site-loader .intro-card{width:min(64vw,83vh)}}
+html[data-motion=false] #site-loader .intro-rule:after{transition:none}
 @media(prefers-reduced-motion:reduce){
  #site-loader[open],#site-loader[open] *,#site-loader[open] .intro-rule:after{transition:none;animation:none}
 }
@@ -709,3 +711,15 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
  .directory-tabs button{font-size:.86rem}
 }
 @media(max-width:305px){.mast .mobile-lab{display:none}}
+
+/* Allow Studio copy to wrap without moving the portrait outside the grid. */
+.opening .lead-copy,.section-title>div,.close-page>div,.split>*{min-width:0;overflow-wrap:anywhere}
+.lead-copy>.hero-headline{color:var(--ink);font-size:clamp(1.16rem,1.6vw,1.45rem);line-height:1.26;font-weight:600;letter-spacing:-.022em;margin:0 0 12px}
+.hero-headline,.hero-intro,.section-title h2,.close-page h2,.page-head h1{white-space:pre-line}
+.opening .lead-actions{flex-wrap:wrap;gap:13px 21px}
+.opening .lead-actions .go,.section-title .go,.close-page .go{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.section-title .go,.close-page .go{flex:none}
+.section-title .eyebrow{display:block;margin:0 0 10px}
+.close-page{flex-wrap:wrap}
+.close-page p{margin:8px 0 0}
+@media(max-width:560px){.opening .lead-actions{gap:12px 16px}.section-title,.close-page{align-items:flex-start}}

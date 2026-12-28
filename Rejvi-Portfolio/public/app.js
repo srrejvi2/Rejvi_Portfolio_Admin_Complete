@@ -5,12 +5,20 @@ const toast=message=>{$('#toast').textContent=message;$('#toast').classList.add(
 const petEmoji={cat:'🐈',dog:'🐕',bird:'🐦',fox:'🦊',rabbit:'🐇',panda:'🐼',tiger:'🐅',monkey:'🐒',owl:'🦉',penguin:'🐧',turtle:'🐢',robot:'🤖'};
 const languages=[['bn','বাংলা'],['en','English'],['ms','Bahasa Melayu'],['hi','हिन्दी'],['ur','اردو'],['ar','العربية'],['es','Español'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['pt','Português'],['zh-CN','中文'],['ja','日本語'],['ko','한국어'],['ru','Русский'],['tr','Türkçe'],['id','Bahasa Indonesia'],['th','ไทย'],['vi','Tiếng Việt'],['ta','தமிழ்'],['te','తెలుగు'],['ne','नेपाली'],['si','සිංහල'],['fa','فارسی'],['nl','Nederlands'],['pl','Polski'],['uk','Українська']];
 function localYmd(d=new Date()){const pad=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
-function eventActive(e){if(!e?.enabled)return false;const now=localYmd(),mmdd=now.slice(5),start=String(e.start||''),end=String(e.end||start);if(!start)return true;if(e.annual){const a=start.slice(-5),b=(end||start).slice(-5);return a<=b?mmdd>=a&&mmdd<=b:mmdd>=a||mmdd<=b;}return now>=start&&now<=(end||start);}
+function eventActive(e){if(!e?.enabled||(e.title==='Special moment'&&e.message==='A little something special for everyone visiting today.'))return false;const now=localYmd(),mmdd=now.slice(5),start=String(e.start||''),end=String(e.end||start);if(!start)return true;if(e.annual){const a=start.slice(-5),b=(end||start).slice(-5);return a<=b?mmdd>=a&&mmdd<=b:mmdd>=a||mmdd<=b;}return now>=start&&now<=(end||start);}
 function mountSpecialEvent(){document.querySelector('#special-event')?.remove();const e=(content.events||[]).find(eventActive);if(!e||sessionStorage.getItem('dismiss-event-'+e.id))return;const box=document.createElement('aside');box.id='special-event';box.className='special-event';box.dataset.style=['celebration','birthday','national','minimal'].includes(e.style)?e.style:'celebration';box.innerHTML=`${box.dataset.style!=='minimal'?'<i class="event-spark" aria-hidden="true"></i>'.repeat(14):''}<button class="special-event-close" aria-label="Dismiss event">×</button><div class="special-event-inner"><span class="special-event-emoji">${esc(e.emoji||'✨')}</span><span class="special-event-copy"><strong>${esc(e.title)}</strong><span>${esc(e.message||'A special moment worth celebrating.')}</span></span></div>`;box.querySelectorAll('.event-spark').forEach((spark,i)=>{
  spark.style.left=(4+(i*7)%94)+'%';spark.style.top=(12+(i*19)%70)+'%';spark.style.animationDelay=((i%7)*.35)+'s';
 });
 $('#header').insertAdjacentElement('afterend',box);box.querySelector('.special-event-close').onclick=()=>{sessionStorage.setItem('dismiss-event-'+e.id,'1');box.remove();};}
-function applyVisitorTheme(mode=localStorage.getItem('rejvi-visitor-theme')||'auto'){const normalized=['auto','light','dark'].includes(mode)?mode:'auto';if(normalized==='auto')delete document.documentElement.dataset.visitorTheme;else document.documentElement.dataset.visitorTheme=normalized;localStorage.setItem('rejvi-visitor-theme',normalized);const b=document.querySelector('#theme-tool');if(b)b.title=`Appearance: ${normalized}`;return normalized;}
+function applyVisitorTheme(mode=preview?previewTheme:localStorage.getItem('rejvi-visitor-theme')||'auto'){
+ const normalized=['auto','light','dark'].includes(mode)?mode:'auto';
+ if(normalized==='auto')delete document.documentElement.dataset.visitorTheme;
+ else document.documentElement.dataset.visitorTheme=normalized;
+ if(preview)previewTheme=normalized;
+ else localStorage.setItem('rejvi-visitor-theme',normalized);
+ const b=document.querySelector('#theme-tool');if(b)b.title=`Appearance: ${normalized}`;
+ return normalized;
+}
 let selectedLanguage=localStorage.getItem('rejvi-language')||'en';
 const translationOriginals=new WeakMap();let translating=false;
 const translatableNode=node=>{const parent=node.parentElement;if(!parent)return false;const text=node.nodeValue||'';if(!text.trim()||text.trim().length<2)return false;if(parent.closest('#visitor-tools,[translate=no],.brand,.pet-shell,.pet-rush-layer,script,style,noscript,code,pre,textarea,input,select,option,[contenteditable]'))return false;return true;};
@@ -27,13 +35,146 @@ const petWords={openers:['Hey there','Nice click','You found me','Hello explorer
 function petMessageLibrary(custom=[]){const out=[petGreeting(),...custom];for(const a of petWords.openers)for(const b of petWords.moods)for(const c of petWords.actions)for(const d of petWords.tails)out.push(`${a} — feeling ${b}. ${c}! ${d}`);return out;}
 function petSound(type){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const ctx=petSound.ctx||(petSound.ctx=new C());if(ctx.state==='suspended')ctx.resume();const now=ctx.currentTime;const tone=(freq,dur=.12,kind='sine',gain=.05,delay=0,end=freq)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=kind;o.frequency.setValueAtTime(Math.max(40,freq),now+delay);o.frequency.exponentialRampToValueAtTime(Math.max(40,end),now+delay+dur);g.gain.setValueAtTime(.0001,now+delay);g.gain.exponentialRampToValueAtTime(gain,now+delay+.012);g.gain.exponentialRampToValueAtTime(.0001,now+delay+dur);o.connect(g).connect(ctx.destination);o.start(now+delay);o.stop(now+delay+dur+.03);};const patterns={dog:[[185,.13,'square',.05,0,110],[155,.13,'square',.045,.13,95]],bird:[[1300,.07,'sine',.035,0,1950],[1780,.08,'sine',.03,.08,1250],[2200,.06,'sine',.025,.17,1500]],fox:[[700,.11,'triangle',.035,0,980],[930,.1,'triangle',.03,.1,640]],rabbit:[[780,.07,'sine',.028,0,940],[620,.06,'sine',.02,.08,760]],panda:[[210,.16,'sine',.04,0,170],[260,.13,'sine',.025,.15,220]],tiger:[[135,.2,'sawtooth',.045,0,78],[95,.22,'sawtooth',.04,.16,62]],monkey:[[420,.08,'square',.035,0,620],[610,.08,'square',.03,.09,390],[520,.07,'square',.025,.18,720]],owl:[[520,.2,'sine',.035,0,420],[480,.2,'sine',.03,.23,360]],penguin:[[760,.08,'triangle',.03,0,980],[930,.07,'triangle',.025,.1,710]],turtle:[[260,.18,'sine',.022,0,310]],robot:[[440,.08,'square',.035,0,660],[880,.09,'square',.03,.11,520]],cat:[[520,.18,'sawtooth',.035,0,780],[690,.2,'sine',.028,.13,460]]};for(const args of(patterns[type]||patterns.cat))tone(...args);}catch{}}
 function petRush(emoji){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;document.querySelector('#pet-rush-layer')?.remove();const layer=document.createElement('div');layer.id='pet-rush-layer';layer.className='pet-rush-layer';document.body.append(layer);const W=innerWidth,H=innerHeight;for(let i=0;i<12;i++){const r=document.createElement('span');r.textContent=emoji;r.className='pet-rush-runner';r.style.setProperty('--delay',`${(i%6)*.12}s`);r.style.setProperty('--size',`${2.1+(i%4)*.35}rem`);const startY=8+(i*17)%78,endY=12+(i*29)%76,flip=i%2?-1:1;layer.append(r);r.animate([{transform:`translate3d(${i%2?-90:W+90}px,${H*startY/100}px,0) scaleX(${flip}) rotate(0deg)`},{offset:.45,transform:`translate3d(${W*(i%2?.7:.3)}px,${H*endY/100}px,0) scaleX(${flip}) rotate(${i%2?-10:10}deg)`},{transform:`translate3d(${i%2?W+100:-100}px,${H*(90-startY)/100}px,0) scaleX(${flip}) rotate(0deg)`}],{duration:4300+(i%3)*300,delay:(i%6)*110,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});}setTimeout(()=>layer.remove(),5200);}
-function mountPet(){const old=document.querySelector('#site-pet');if(!content.site.pet||localStorage.getItem("rejvi-pet")!=="on"){old?.remove();return;}if(old)return;const type=content.site.petType||'cat',emoji=petEmoji[type]||'🐈';const pet=document.createElement('div');pet.id='site-pet';pet.className='site-pet pet-alive';pet.dataset.mood='curious';pet.style.left='18px';pet.style.top=`${Math.max(120,innerHeight-110)}px`;pet.innerHTML=`<div class="pet-bubble" aria-live="polite"><span class="pet-name">${esc(content.site.petName||'Pixel')}</span><span class="pet-message"></span><small class="pet-hint">Tap me · I react to your scrolling · rapid taps = sprint</small></div><button class="pet-dismiss" aria-label="Hide website pet">×</button><button class="pet-character" aria-label="Play with ${esc(content.site.petName||'website pet')}"><span class="pet-face">${emoji}</span><span class="pet-emotion" aria-hidden="true">✨</span></button>`;document.body.append(pet);if(sessionStorage.getItem('rejvi-pet-hidden')){pet.remove();return;}const bubble=pet.querySelector('.pet-bubble'),message=pet.querySelector('.pet-message'),emotion=pet.querySelector('.pet-emotion'),custom=String(content.site.petMessages||'').split('\n').map(x=>x.trim()).filter(Boolean),all=petMessageLibrary(custom);let n=Math.floor(Math.random()*all.length),bubbleTimer=0,clickTimes=[],lastScroll=scrollY,lastScrollAt=performance.now(),roamTimer=0;const moods={happy:'😊',curious:'👀',excited:'✨',sleepy:'💤',dizzy:'💫',proud:'🌟',thinking:'…',love:'💙'};const setMood=m=>{pet.dataset.mood=m;emotion.textContent=moods[m]||'✨';};const speak=(text=null)=>{message.textContent=text||all[Math.floor(Math.random()*all.length)];bubble.classList.add('show');clearTimeout(bubbleTimer);bubbleTimer=setTimeout(()=>bubble.classList.remove('show'),5200);};const moveTo=(x,y,duration=2600)=>{const maxX=Math.max(12,innerWidth-100),maxY=Math.max(110,innerHeight-100);pet.style.setProperty('--pet-duration',duration+'ms');pet.style.left=Math.max(8,Math.min(maxX,x))+'px';pet.style.top=Math.max(100,Math.min(maxY,y))+'px';};const roam=()=>{if(document.hidden)return;const edge=Math.random();let x,y;if(edge<.25){x=12;y=120+Math.random()*Math.max(80,innerHeight-230);}else if(edge<.5){x=innerWidth-94;y=120+Math.random()*Math.max(80,innerHeight-230);}else if(edge<.75){x=20+Math.random()*Math.max(80,innerWidth-120);y=Math.max(110,innerHeight-100);}else{x=20+Math.random()*Math.max(80,innerWidth-120);y=120;}setMood(Math.random()>.55?'curious':'happy');moveTo(x,y,2200+Math.random()*2200);};roamTimer=setInterval(roam,10000);setTimeout(roam,1800);const play=()=>{petSound(type);setMood('love');pet.classList.remove('pet-play');void pet.offsetWidth;pet.classList.add('pet-play');setTimeout(()=>{pet.classList.remove('pet-play');setMood('happy');},1000);speak();const now=Date.now();clickTimes=clickTimes.filter(x=>now-x<1900);clickTimes.push(now);if(clickTimes.length>=4){clickTimes=[];setMood('excited');petRush(emoji);speak(`${content.site.petName||'Your pet'} is sprinting across the whole page for five seconds! 🏃✨`);setTimeout(()=>setMood('proud'),5000);}};pet.querySelector('.pet-character').onclick=play;const onScroll=()=>{const now=performance.now(),dy=scrollY-lastScroll,dt=Math.max(16,now-lastScrollAt),speed=Math.abs(dy)/dt;lastScroll=scrollY;lastScrollAt=now;if(speed>1.7){setMood('excited');moveTo(dy>0?innerWidth-105:12,Math.min(innerHeight-120,170+Math.random()*Math.max(80,innerHeight-300)),900);if(Math.random()>.82)speak(dy>0?'Whoa—fast scroll! I’m racing you. 🏃':'Going back up? I’m coming too! 👀');}else if(scrollY<100){setMood('happy');}else if(innerHeight+scrollY>document.documentElement.scrollHeight-140){setMood('proud');if(Math.random()>.9)speak('You made it to the end! Nice exploring. 🌟');}else if(Math.abs(dy)>20){setMood('curious');}};pet.querySelector('.pet-dismiss').onclick=e=>{e.stopPropagation();clearInterval(pet._talkTimer);clearInterval(pet._playTimer);clearInterval(roamTimer);window.removeEventListener('scroll',onScroll);pet.remove();sessionStorage.setItem('rejvi-pet-hidden','1');};window.addEventListener('scroll',onScroll,{passive:true});setTimeout(()=>speak(petGreeting()),1600);const interval=Math.max(10,Number(content.site.petInterval)||38)*1000;pet._talkTimer=setInterval(()=>{setMood(Math.random()>.5?'happy':'thinking');speak();},interval);pet._playTimer=setInterval(()=>{setMood('sleepy');setTimeout(()=>setMood('curious'),2200);},Math.max(22,Math.round(interval*.9))*1000);}
-async function api(path,method='GET',data){const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Unable to load.');return j;}
+// The preference is persistent. A page containing a form only pauses the companion.
+function mountPet(cleanup){
+ const toggle=$('#pet-preference');
+ if(!toggle)return;
+ const paused=Boolean($('#main form'));
+ const enabled=()=>localStorage.getItem('rejvi-pet')==='on'&&!sessionStorage.getItem('rejvi-pet-hidden');
+ let stop;
+ function sync(){
+   stop?.();
+   stop=null;
+   const on=enabled();
+   toggle.textContent=(on?'Hide':'Show')+' companion'+(paused?' on other pages':'');
+   if(on&&!paused)stop=startPet(()=>{
+     sessionStorage.setItem('rejvi-pet-hidden','1');
+     sync();
+   });
+ }
+ toggle.onclick=()=>{
+   localStorage.setItem('rejvi-pet',enabled()?'off':'on');
+   sessionStorage.removeItem('rejvi-pet-hidden');
+   sync(); // Leave unfinished forms and search filters intact.
+ };
+ cleanup.push(()=>{toggle.onclick=null;stop?.();});
+ sync();
+}
+function startPet(dismiss){
+ const type=content.site.petType||'cat',emoji=petEmoji[type]||'🐈';
+ const pet=document.createElement('div');
+ pet.id='site-pet';
+ pet.className='site-pet pet-alive';
+ pet.dataset.mood='curious';
+ pet.style.left='18px';
+ pet.style.top=Math.max(120,innerHeight-110)+'px';
+ pet.innerHTML=`<div class="pet-bubble" aria-live="polite"><span class="pet-name">${esc(content.site.petName||'Pixel')}</span><span class="pet-message"></span><small class="pet-hint">Tap me · I react to your scrolling · rapid taps = sprint</small></div><button class="pet-dismiss" aria-label="Hide website pet">×</button><button class="pet-character" aria-label="Play with ${esc(content.site.petName||'website pet')}"><span class="pet-face">${emoji}</span><span class="pet-emotion" aria-hidden="true">✨</span></button>`;
+ document.body.append(pet);
+ const bubble=pet.querySelector('.pet-bubble'),message=pet.querySelector('.pet-message'),emotion=pet.querySelector('.pet-emotion');
+ const custom=String(content.site.petMessages||'').split('\n').map(x=>x.trim()).filter(Boolean),all=petMessageLibrary(custom);
+ const pending=new Set();
+ function later(fn,delay){
+   const id=setTimeout(()=>{pending.delete(id);fn();},delay);
+   pending.add(id);
+ }
+ let bubbleTimer=0,clickTimes=[],lastScroll=scrollY,lastScrollAt=performance.now();
+ const moods={happy:'😊',curious:'👀',excited:'✨',sleepy:'💤',dizzy:'💫',proud:'🌟',thinking:'…',love:'💙'};
+ const setMood=m=>{pet.dataset.mood=m;emotion.textContent=moods[m]||'✨';};
+ function speak(text){
+   message.textContent=text||all[Math.floor(Math.random()*all.length)];
+   bubble.classList.add('show');
+   clearTimeout(bubbleTimer);
+   bubbleTimer=setTimeout(()=>bubble.classList.remove('show'),5200);
+ }
+ function moveTo(x,y,duration=2600){
+   const maxX=Math.max(12,innerWidth-100),maxY=Math.max(110,innerHeight-100);
+   pet.style.setProperty('--pet-duration',duration+'ms');
+   pet.style.left=Math.max(8,Math.min(maxX,x))+'px';
+   pet.style.top=Math.max(100,Math.min(maxY,y))+'px';
+ }
+ function roam(){
+   if(document.hidden)return;
+   const edge=Math.random();
+   let x,y;
+   if(edge<.25){x=12;y=120+Math.random()*Math.max(80,innerHeight-230);}
+   else if(edge<.5){x=innerWidth-94;y=120+Math.random()*Math.max(80,innerHeight-230);}
+   else if(edge<.75){x=20+Math.random()*Math.max(80,innerWidth-120);y=Math.max(110,innerHeight-100);}
+   else{x=20+Math.random()*Math.max(80,innerWidth-120);y=120;}
+   setMood(Math.random()>.55?'curious':'happy');
+   moveTo(x,y,2200+Math.random()*2200);
+ }
+ pet.querySelector('.pet-character').onclick=()=>{
+   petSound(type);
+   setMood('love');
+   pet.classList.remove('pet-play');
+   void pet.offsetWidth;
+   pet.classList.add('pet-play');
+   later(()=>{pet.classList.remove('pet-play');setMood('happy');},1000);
+   speak();
+   const now=Date.now();
+   clickTimes=clickTimes.filter(x=>now-x<1900);
+   clickTimes.push(now);
+   if(clickTimes.length>=4){
+     clickTimes=[];
+     setMood('excited');
+     petRush(emoji);
+     speak((content.site.petName||'Your pet')+' is sprinting across the whole page for five seconds! 🏃✨');
+     later(()=>setMood('proud'),5000);
+   }
+ };
+ function onScroll(){
+   const now=performance.now(),dy=scrollY-lastScroll,dt=Math.max(16,now-lastScrollAt),speed=Math.abs(dy)/dt;
+   lastScroll=scrollY;
+   lastScrollAt=now;
+   if(speed>1.7){
+     setMood('excited');
+     moveTo(dy>0?innerWidth-105:12,Math.min(innerHeight-120,170+Math.random()*Math.max(80,innerHeight-300)),900);
+     if(Math.random()>.82)speak(dy>0?'Whoa—fast scroll! I’m racing you. 🏃':'Going back up? I’m coming too! 👀');
+   }else if(scrollY<100)setMood('happy');
+   else if(innerHeight+scrollY>document.documentElement.scrollHeight-140){
+     setMood('proud');
+     if(Math.random()>.9)speak('You made it to the end! Nice exploring. 🌟');
+   }else if(Math.abs(dy)>20)setMood('curious');
+ }
+ pet.querySelector('.pet-dismiss').onclick=e=>{e.stopPropagation();dismiss();};
+ window.addEventListener('scroll',onScroll,{passive:true});
+ const roamTimer=setInterval(roam,10000);
+ later(roam,1800);
+ later(()=>speak(petGreeting()),1600);
+ const interval=Math.max(10,Number(content.site.petInterval)||38)*1000;
+ const talkTimer=setInterval(()=>{setMood(Math.random()>.5?'happy':'thinking');speak();},interval);
+ const playTimer=setInterval(()=>{setMood('sleepy');later(()=>setMood('curious'),2200);},Math.max(22,Math.round(interval*.9))*1000);
+ return ()=>{
+   clearInterval(roamTimer);
+   clearInterval(talkTimer);
+   clearInterval(playTimer);
+   clearTimeout(bubbleTimer);
+   pending.forEach(clearTimeout);
+   window.removeEventListener('scroll',onScroll);
+   $('#pet-rush-layer')?.remove();
+   pet.remove();
+ };
+}
+async function api(path,method='GET',data){
+ const read=method==='GET'?new AbortController():null;
+ // A stalled journal request must not hold the draft or landing page indefinitely.
+ const timer=read?setTimeout(()=>read.abort(),preview&&path==='articles'?6000:16000):null;
+ try{
+   const r=await fetch('/api/'+path,{method,signal:read?.signal,headers:{'Content-Type':'application/json'},...(data?{body:JSON.stringify(data)}:{})});
+   if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Unable to load the portfolio. Check your connection and reload.');
+   const j=await r.json();
+   if(!r.ok)throw Error(j.error||'Unable to load.');
+   return j;
+ }catch(e){
+   if(read?.signal.aborted)throw Error('The request timed out. Please reload.');
+   throw e;
+ }finally{clearTimeout(timer);}
+}
 function articleCard(a){return `<article class="article-card reveal">${a.cover?`<a href="/articles/${esc(a.slug)}" data-route><img class="article-cover" src="${esc(a.cover)}" alt="${esc(a.title)}" loading="lazy"></a>`:''}<div class="meta"><span>${esc(a.category)}</span><span>${date(a.published_at)}</span></div><h3><a href="/articles/${esc(a.slug)}" data-route>${esc(a.title)}</a></h3><p>${esc(a.excerpt)}</p><a class="text-link" href="/articles/${esc(a.slug)}" data-route>${esc(t('articleRead'))} ↗</a></article>`;}
-function about(pg){const p=content.profile;return pageHead(pg)+`<section class="wrap about-layout section-top"><div class="about-bio">${p.photo?`<img class="about-photo" src="${esc(p.photo)}" alt="${esc(p.name)}">`:''}<div class="prose large">${markdown(p.about)}</div><div class="now-note"><span class="eyebrow">${esc(p.role)}</span><p>${esc(p.now)}</p>${p.tagline!=='I build for the web.\nI experiment with AI.'?`<p class="lines">${esc(p.tagline)}</p>`:''}<p>${esc(p.internship?.replace("Industrial training concludes on","Industrial training end date ·"))}</p></div></div><aside class="info-card"><h3>${esc(p.name)}</h3><p>${esc(p.location)}</p><hr><h4>${esc(t('languagesHeading'))}</h4><p class="lines">${esc(p.languages)}</p>${external(p.resume,t('resumeDownload'),'button primary')}${external(p.github,'GitHub')}${external(p.linkedin,'LinkedIn')}</aside></section>${content.interests.length?`<section class="wrap section"><h2>${esc(t('interestsHeading'))}</h2><div class="service-grid">${content.interests.map(x=>`<article class="service-card reveal"><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p></article>`).join('')}</div></section>`:''}${services()}${cta()}`;}
-function journal(pg){return pageHead(pg)+`<section class="wrap section-top"><div class="filter-bar"><div id="filters"><label>Writing <select id="group"><option value="">All articles</option><option value="@saved">Bookmarks</option>${[...new Set(articles.map(a=>a.category))].filter(Boolean).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div><input id="search" type="search" aria-label="${esc(t('searchArticles'))}" placeholder="${esc(t('searchArticles'))}"></div><div class="articles-grid" id="article-results">${articles.map(articleCard).join('')||`<div class="empty-state">${esc(t('emptyArticles'))}</div>`}</div></section>${cta()}`;}
+function about(pg){const p=content.profile;return pageHead(pg)+`<section class="wrap about-layout section-top"><div class="about-bio">${p.photo?`<img class="about-photo" src="${esc(p.photo)}" alt="${esc(p.name)}">`:''}<div class="prose large">${markdown(p.about)}</div><div class="now-note"><span class="eyebrow">${esc(p.role)}</span><p>${esc(p.now)}</p>${p.tagline?`<p class="lines">${esc(p.tagline)}</p>`:''}<p>${esc(p.internship)}</p></div></div><aside class="info-card"><h3>${esc(p.name)}</h3><p>${esc(p.location)}</p><hr><h4>${esc(t('languagesHeading'))}</h4><p class="lines">${esc(p.languages)}</p>${external(p.resume,t('resumeDownload'),'button primary')}${external(p.github,'GitHub')}${external(p.linkedin,'LinkedIn')}</aside></section>${content.interests.length?`<section class="wrap section"><h2>${esc(t('interestsHeading'))}</h2><div class="service-grid">${content.interests.map(x=>`<article class="service-card reveal"><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p></article>`).join('')}</div></section>`:''}${services()}${cta()}`;}
+function journal(pg){return pageHead(pg)+`<section class="wrap section-top"><nav class="related-links" aria-label="Article updates"><a href="/feed.xml" type="application/rss+xml">Follow via RSS ↗</a></nav><div class="filter-bar"><div id="filters"><label>Writing <select id="group"><option value="">${esc(t('allFilter'))}</option><option value="@saved">Bookmarks</option>${[...new Set(articles.map(a=>a.category))].filter(Boolean).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div><input id="search" type="search" aria-label="${esc(t('searchArticles'))}" placeholder="${esc(t('searchArticles'))}"></div><div class="articles-grid" id="article-results">${articles.map(articleCard).join('')||`<div class="empty-state">${esc(t('emptyArticles'))}</div>`}</div></section>${cta()}`;}
 function reactions(a){return `<div class="reaction-buttons">${['like','insightful','love'].map((k,i)=>`<button class="reaction ${a.myReaction===k?'selected':''}" data-reaction="${k}" aria-pressed="${a.myReaction===k}"><span>${['↑','✦','♥'][i]}</span> ${esc(t('reaction'+k[0].toUpperCase()+k.slice(1)))} <b>${a.reactions[k]||0}</b></button>`).join('')}</div>`;}
-async function articleDetail(slug){const [a,comments]=await Promise.all([api('articles/'+slug),api('articles/'+slug+'/comments')]);return {a,html:`<section class="article-heading wrap"><a class="text-link" href="${href('articles')}" data-route>← ${esc(t('allArticles'))}</a><div class="meta detail-meta">${esc(a.category)} · ${date(a.published_at)} · ${Math.max(1,Math.ceil(a.body.split(/\s+/).length/200))} ${esc(t('readingUnit'))}</div><h1>${esc(a.title)}</h1><p class="lead">${esc(a.excerpt)}</p><div class="byline"><span class="avatar">${esc(content.profile.shortName.slice(0,1))}</span><strong>${esc(content.profile.name)}</strong></div></section>${a.cover?`<div class="wrap"><img class="article-hero" src="${esc(a.cover)}" alt="${esc(a.title)}"></div>`:''}<div class="reading-layout wrap"><aside class="article-aside"><button id="share-article" class="button primary">Share article ↗</button><button id="copy-link" class="button secondary">Copy link</button><button id="save-note" class="button secondary">Save article</button><nav id="toc" aria-label="Contents"></nav>${tags(a.tags)}</aside><article class="prose article-prose">${markdown(a.body)}</article></div><section class="article-connect wrap"><div><span class="eyebrow">KEEP THE CONVERSATION GOING</span><h2>Want the next field note?</h2><p>Subscribe for future technology essays, or start a conversation with me about an idea, project, or collaboration.</p></div><div class="article-connect-actions"><form id="subscribe-form" class="subscribe-form"><label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required></label><button class="button primary">Subscribe</button><p class="form-status" role="status"></p></form>${link('contact','Talk with me','button secondary')}</div></section><section class="conversation wrap"><div class="article-end">${content.site.reactions?`<div id="reactions">${reactions(a)}</div>`:''}</div><h2>${esc(t('commentsHeading'))}</h2><div class="comment-list">${comments.map(c=>`<article class="comment"><div class="comment-meta"><strong>${esc(c.name)}</strong><time>${date(c.created)}</time></div><p class="lines">${esc(c.body)}</p>${c.reply?`<div class="author-reply"><span class="eyebrow">${esc(t('authorReply'))} · ${esc(content.profile.shortName)}</span><p class="lines">${esc(c.reply)}</p></div>`:''}</article>`).join('')||`<p>${esc(t('commentsEmpty'))}</p>`}</div>${content.site.comments&&a.comments?`<form id="comment-form"><div class="form-grid"><label>${esc(t('commentName'))}<input name="name" maxlength="100" autocomplete="name" required></label><label>${esc(t('commentEmail'))}<input name="email" type="email" autocomplete="email" maxlength="254" required></label></div><label>${esc(t('commentBody'))}<textarea name="body" minlength="3" maxlength="5000" rows="4" required></textarea></label><div class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div><p class="helper">${esc(t('commentPrivacy'))}</p><button class="button primary">${esc(t('commentSubmit'))}</button><p class="form-status" role="status"></p></form>`:`<p>${esc(t('commentsClosed'))}</p>`}</section>`};}
+async function articleDetail(slug){const [a,comments]=await Promise.all([api('articles/'+slug),api('articles/'+slug+'/comments')]);return {a,html:`<section class="article-heading wrap"><a class="text-link" href="${href('articles')}" data-route>← ${esc(t('allArticles'))}</a><div class="meta detail-meta">${esc(a.category)} · ${date(a.published_at)} · ${Math.max(1,Math.ceil(a.body.split(/\s+/).length/200))} ${esc(t('readingUnit'))}</div><h1>${esc(a.title)}</h1><p class="lead">${esc(a.excerpt)}</p><div class="byline"><span class="avatar">${esc(content.profile.shortName.slice(0,1))}</span><strong>${esc(content.profile.name)}</strong></div></section>${a.cover?`<div class="wrap"><img class="article-hero" src="${esc(a.cover)}" alt="${esc(a.title)}"></div>`:''}<div class="reading-layout wrap"><aside class="article-aside"><button id="share-article" class="button primary">Share article ↗</button><button id="copy-link" class="button secondary">Copy link</button><button id="save-note" class="button secondary">Save article</button><nav id="toc" aria-label="Contents"></nav>${tags(a.tags)}</aside><article class="prose article-prose">${markdown(a.body)}</article></div><section class="article-connect wrap"><div><span class="eyebrow">KEEP THE CONVERSATION GOING</span><h2>Want the next field note?</h2><p>Follow new articles in a feed reader. The mailing list saves your address for future updates. Email delivery is currently off.</p></div><div class="article-connect-actions"><a class="button primary" href="/feed.xml" type="application/rss+xml">Follow via RSS ↗</a><form id="subscribe-form" class="subscribe-form"><label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" placeholder="you@example.com" required></label><button class="button secondary">Join list</button><p class="form-status" role="status"></p></form>${link('contact','Talk with me','button secondary')}</div></section><section class="conversation wrap"><div class="article-end">${content.site.reactions?`<div id="reactions">${reactions(a)}</div>`:''}</div><h2>${esc(t('commentsHeading'))}</h2><div class="comment-list">${comments.map(c=>`<article class="comment"><div class="comment-meta"><strong>${esc(c.name)}</strong><time>${date(c.created)}</time></div><p class="lines">${esc(c.body)}</p>${c.reply?`<div class="author-reply"><span class="eyebrow">${esc(t('authorReply'))} · ${esc(content.profile.shortName)}</span><p class="lines">${esc(c.reply)}</p></div>`:''}</article>`).join('')||`<p>${esc(t('commentsEmpty'))}</p>`}</div>${content.site.comments&&a.comments?`<form id="comment-form"><div class="form-grid"><label>${esc(t('commentName'))}<input name="name" maxlength="100" autocomplete="name" required></label><label>${esc(t('commentEmail'))}<input name="email" type="email" autocomplete="email" maxlength="254" required></label></div><label>${esc(t('commentBody'))}<textarea name="body" minlength="3" maxlength="5000" rows="4" required></textarea></label><div class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off"></div><p class="helper">${esc(t('commentPrivacy'))}</p><button class="button primary">${esc(t('commentSubmit'))}</button><p class="form-status" role="status"></p></form>`:`<p>${esc(t('commentsClosed'))}</p>`}</section>`};}
 function maintenancePage(){const s=content.site,p=content.profile,logo=(s.logo&&safeURL(s.logo))?s.logo:'/brand/SR_Rejvi_logo.png';return `<section class="maintenance-screen"><div class="maintenance-card"><img src="${esc(logo)}" alt="SR_Rejvi" class="maintenance-logo"><span class="eyebrow">TEMPORARY MAINTENANCE</span><h1>${esc(s.maintenanceTitle||'We’re making something better.')}</h1><p>${esc(s.maintenanceMessage||'Please check back soon.')}</p><div class="maintenance-pulse"><i></i><span>Update in progress</span></div><small>${esc(s.maintenanceNote||('Thanks for your patience — '+p.name))}</small></div></section>`;}
 function notFound(){return `<section class="wrap page-head"><h1>${esc(t('notFoundTitle'))}</h1><p>${esc(t('notFoundText'))}</p><a class="button primary" href="/" data-route>${esc(t('backHome'))}</a></section>`;}
 import {plate,seal} from './engravings.js';
@@ -43,6 +184,7 @@ import {mountCase,casePage,comparisonPage,skillsPage} from './cases.js';
 import {mountAcademic,academicPage} from './academic.js';
 
 const preview=new URLSearchParams(location.search).get('studio-preview')==='1';
+let previewTheme='auto';
 
 const SVG=(d,w=20)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 const arrow=SVG('M4 12h16m-7-7 7 7-7 7',19);
@@ -78,7 +220,7 @@ function frame(cleanup){
  const sections=(menu=false)=>`<div><strong>Portfolio</strong>${bookmarks}</div><div><strong>Explore</strong>${more}</div><div><strong>Tools</strong>${labLink("Engineering lab")}${menu&&s.motionEnabled&&s.animations?'<button type="button" id="motion-toggle"></button>':""}
  <button data-command>Search portfolio</button>${s.assistantEnabled?'<button data-assistant>Ask about my work</button>':''}
  ${s.terminalEnabled?'<button data-terminal>Terminal</button>':''}<button data-qr="${esc(location.pathname)}">Share QR code</button>
- ${menu&&s.pet?`<button id="pet-preference">${localStorage.getItem('rejvi-pet')==='on'?'Hide':'Show'} companion</button>`:''}
+ ${menu&&s.pet&&!preview?'<button type="button" id="pet-preference">Show companion</button>':''}
  ${menu?lang:''}</div>`;
  $('#header').innerHTML=`${preview?'<div class="proof">Studio preview · Forms and analytics are off</div>':''}
  <div class="mast wrap">
@@ -94,7 +236,7 @@ function frame(cleanup){
  $('#footer').innerHTML=`<div class="wrap"><div class="colophon"><div><a href="/" data-route class="endname">${esc(p.name)}</a><p>${esc(p.location)}</p>
  ${external(p.github,'GitHub')} ${external(p.linkedin,'LinkedIn')}</div>
  <div class="links-grid">${sections()}</div></div>
- <div class="footnote"><span>© ${new Date().getFullYear()} ${esc(p.name)}</span> ${s.footer&&s.footer!=='Made with curiosity. Built with care.'?`<span>${esc(s.footer)}</span>`:''}<a href="/privacy" data-route>Privacy</a><a href="#header" id="return-top">Back to top ↑</a></div></div>`;
+ <div class="footnote"><span>© ${new Date().getFullYear()} ${esc(p.name)}</span> ${s.footer?`<span>${esc(s.footer)}</span>`:''}<a href="/privacy" data-route>Privacy</a><a href="#header" id="return-top">Back to top ↑</a></div></div>`;
  const controller=new AbortController(),signal=controller.signal;
  cleanup.push(()=>controller.abort());
  const menu=$('#directory'),panel=$('#directory-panel');
@@ -161,7 +303,6 @@ function frame(cleanup){
    localStorage.setItem('rejvi-motion',allowsMotion()?'off':'on');syncMotion();menu.focus();
  };
  if(lang)$('#translation-language').onchange=e=>translatePage(e.target.value);
- if($('#pet-preference'))$('#pet-preference').onclick=()=>{localStorage.setItem('rejvi-pet',localStorage.getItem('rejvi-pet')==='on'?'off':'on');render();};
  if(!s.visitorTheme){delete doc.dataset.visitorTheme;syncThemeColor();}
  if(s.visitorTheme){
    applyVisitorTheme();
@@ -174,11 +315,10 @@ function frame(cleanup){
    }
    styleButton();button.onclick=()=>{applyVisitorTheme(getComputedStyle(doc).colorScheme==='dark'?'light':'dark');styleButton();};
  }
- if(!preview){mountSpecialEvent();mountPet();}
+ if(!preview){mountSpecialEvent();mountPet(cleanup);}
 }
 function pageHead(pg){
- const title=({'Curiosity is my starting point.':'About me','From a first idea to a working product.':'Project archive','Notes from a curious mind.':'Writing'})[pg.title]||pg.title||pg.label;
- return `<header class="page-head wrap"><span class="eyebrow">${esc(pg.label)}</span><h1>${esc(title)}</h1><p>${esc(pg.subtitle==='A selection of full-stack projects and intelligent workflows.'?'Design decisions, working models and test plans for my software projects.':pg.subtitle==='The person, the principles, and the journey behind the code.'?content.profile.role:pg.subtitle)}</p></header>`;
+ return `<header class="page-head wrap"><span class="eyebrow">${esc(pg.label)}</span><h1>${esc(pg.title||pg.label)}</h1><p>${esc(pg.subtitle)}</p></header>`;
 }
 function projectCard(p,i){
  const art=safeURL(p.image)?`<img src="${esc(p.image)}" alt="" loading="lazy">`:plate(p);
@@ -186,8 +326,9 @@ function projectCard(p,i){
  <div class="folio-meta">${esc(p.category)}<span>${esc(p.date)}</span></div>
  <h3>${esc(p.title)}${northeast}</h3><p>${esc(p.description)}</p></a></article>`;
 }
-function head(text,key,label){
- return `<header class="section-title"><h2>${esc(text)}</h2>${key?pageLink(key,label,'go'):''}</header>`;
+function head(text,key,label,eyebrow){
+ const heading=`<h2>${esc(text)}</h2>`;
+ return `<header class="section-title">${eyebrow?`<div><span class="eyebrow">${esc(eyebrow)}</span>${heading}</div>`:heading}${key?pageLink(key,label,'go'):''}</header>`;
 }
 
 // Typography, orbit and the photograph share a single motion preference.
@@ -210,21 +351,22 @@ function orbitMark(){
 }
 function intro(){
  const p=content.profile,s=content.site;
- const words=p.name.split(' '),last=words.pop(),school=available(content,'education')?content.education?.[0]:null;
- const original=p.intro==='I’m Rejvi, a Computer Science student in Kuala Lumpur. I build full-stack web applications and AI workflows that turn complex ideas into useful experiences.';
- const bio=original&&school?.institution==='Universiti Geomatika Malaysia'?
-   `I study computer science at <a data-route href="/education">${esc(school.institution)}</a>. I build web and mobile tools that help people share files and stay connected offline.`:esc(p.intro);
+ const words=p.name.trim().split(/\s+/),last=words.pop();
  return `<section class="wrap opening">
   <div class="lead-copy">
-   <div class="overline">${SVG('M2 12h5l3-8 4 16 3-8h5',25)}${esc(t('heroEyebrow')==='Hello, I’m'?'Software developer & CS student':t('heroEyebrow'))}</div>
+   <div class="overline">${SVG('M2 12h5l3-8 4 16 3-8h5',25)}${esc(t('heroEyebrow'))}</div>
    <h1 translate="no"><span>${esc(words.join(' '))}</span> <em>${esc(last)}<span>.</span>
     <svg class="flourish" viewBox="0 0 240 22" fill="none" aria-hidden="true"><path d="M4 19Q77 1 225 6C254 8 175 10 77 20" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" pathLength="1"/></svg></em>
    </h1>
-   <p>${bio}</p>${p.headline!=='Thoughtful code.\nReal-world possibilities.'?`<p class="lines">${esc(p.headline)}</p>`:''}
-   <div class="lead-actions">${pageLink('work',t('primaryCta')||'Explore my work','go button primary')}
-   ${labAvailable()?labLink('Try the lab','quiet-link go'):pageLink('resume','View résumé','go quiet-link')}</div>
+   ${p.headline?`<p class="hero-headline">${esc(p.headline)}</p>`:''}
+   ${p.intro?`<p class="hero-intro">${esc(p.intro)}</p>`:''}
+   <div class="lead-actions">
+    ${pageLink('work',t('primaryCta'),'go button primary')}
+    ${pageLink('about',t('secondaryCta'),'go quiet-link')}
+    ${labAvailable()?labLink('Try the lab','quiet-link go'):pageLink('resume','View résumé','go quiet-link')}
+   </div>
    <div class="honours">${p.recognition&&available(content,"achievements")?`<a data-route href="/achievements">${SVG('M7 3h10v6a5 5 0 0 1-10 0ZM7 5H3v2a5 5 0 0 0 4 5M17 5h4v2a5 5 0 0 1-4 5M12 14v6m-5 1h10',16)}
-   ${esc(p.recognition)} ${esc(p.awardYears)}</a>`:''}${s.availabilityEnabled&&p.availability?`<span title="${esc(p.availability)}">${esc(p.availability.startsWith('Open to conversations')?'Open to opportunities':p.availability)}</span>`:''}</div>
+   ${esc(p.recognition)} ${esc(p.awardYears)}</a>`:''}${s.availabilityEnabled&&p.availability?`<span title="${esc(p.availability)}">${esc(p.availability)}</span>`:''}</div>
   </div>
   <figure class="atlas">
    <div class="instrument">
@@ -310,22 +452,21 @@ function studyDesk(){
 }
 
 function services(){
- return content.services.length?`<section class="wrap chapter">${head('What I do')}<div class="tript">${content.services.map(x=>`<div><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p></div>`).join('')}</div></section>`:'';
+ return content.services.length?`<section class="wrap chapter">${head(t('servicesHeading'),null,null,t('servicesEyebrow'))}<div class="tript">${content.services.map(x=>`<div><h3>${esc(x.title)}</h3><p>${esc(x.description)}</p></div>`).join('')}</div></section>`:'';
 }
 function cta(){
- const p=content.profile;
- return visible('contact')?`<section class="wrap close-page"><h2>Let’s get in touch.</h2>${pageLink('contact',p.email||'Contact me','go')}</section>`:'';
+ return visible('contact')?`<section class="wrap close-page"><div><h2>${esc(t('ctaHeading'))}</h2><p>${esc(t('ctaText'))}</p></div>${pageLink('contact',t('ctaButton'),'go')}</section>`:'';
 }
 function home(){
  const p=content.profile,cs=content.projects.filter(x=>x.featured).slice(0,3);
  const blocks={
  hero:intro,
- projects:()=>cs.length?`<section class="wrap chapter">${head(t('workHeading')==='A few things I’ve built.'?'Selected work':t('workHeading'),'work',t('allProjects'))}<div class="prints">${cs.map(projectCard).join('')}</div></section>`:'',
- skills:()=>content.site.skillsEnabled?`<section class="wrap chapter split">${head('Technical skills','skills','Skills by project')}<div>${content.skills.map(x=>`<div class="pair"><strong>${esc(x.title)}</strong><p>${esc(x.items)}</p></div>`).join('')}
+ projects:()=>cs.length?`<section class="wrap chapter">${head(t('workHeading'),'work',t('allProjects'),t('workEyebrow'))}<div class="prints">${cs.map(projectCard).join('')}</div></section>`:'',
+ skills:()=>content.site.skillsEnabled?`<section class="wrap chapter split">${head(t('skillsHeading'),'skills','Skills by project',t('skillsEyebrow'))}<div>${content.skills.map(x=>`<div class="pair"><strong>${esc(x.title)}</strong><p>${esc(x.items)}</p></div>`).join('')}
  ${pageLink('github','Public GitHub activity','go')}</div></section>`:'',
- about:()=>visible('about')?`<section class="wrap chapter split">${head('Background','about','About me')}<div><p class="personal">${esc(p.about)}</p><div class="related-links">${['education','experience','achievements','research'].map(k=>pageLink(k)).join('')}</div></div></section>`:'',
+ about:()=>visible('about')?`<section class="wrap chapter split">${head(t('aboutHeading'),'about',t('aboutLink'),t('aboutEyebrow'))}<div><p class="personal">${esc(p.about)}</p><div class="related-links">${['education','experience','achievements','research'].map(k=>pageLink(k)).join('')}</div></div></section>`:'',
  services,
- articles:()=>articles.length?`<section class="wrap chapter">${head('Latest writing','articles','All articles')}${articles.slice(0,3).map(a=>`<a class="journal-line" href="/articles/${esc(a.slug)}" data-route><time>${date(a.published_at)}</time><h3>${esc(a.title)}</h3>${northeast}</a>`).join('')}</section>`:'',
+ articles:()=>articles.length?`<section class="wrap chapter">${head(t('articlesHeading'),'articles',t('allArticles'),t('articlesEyebrow'))}${articles.slice(0,3).map(a=>`<a class="journal-line" href="/articles/${esc(a.slug)}" data-route><time>${date(a.published_at)}</time><h3>${esc(a.title)}</h3>${northeast}</a>`).join('')}</section>`:'',
  testimonials:()=>content.testimonials.length?`<section class="wrap chapter">${head(t('testimonialsHeading'))}${content.testimonials.map(x=>`<blockquote>${esc(x.description)}<cite>${esc(x.title)} · ${esc(x.institution)}</cite></blockquote>`).join('')}</section>`:'',
  cta};
  return content.sections.filter(x=>x.visible).map(x=>{
@@ -336,8 +477,8 @@ function home(){
 }
 function work(pg){
  return pageHead(pg)+`<section class="wrap"><nav class="related-links">${['compare','skills','github','software','roadmap'].map(k=>pageLink(k)).join('')}</nav>
- <div class="filter-bar"><div id="filters"><label>Category <select id="group"><option value="">All projects</option>${[...new Set(content.projects.map(p=>p.category))].filter(Boolean).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>
- <input type="search" id="search" aria-label="Search projects" placeholder="Search by name or technology"></div>
+ <div class="filter-bar"><div id="filters"><label>Category <select id="group"><option value="">${esc(t('allFilter'))}</option>${[...new Set(content.projects.map(p=>p.category))].filter(Boolean).map(c=>`<option>${esc(c)}</option>`).join('')}</select></label></div>
+ <input type="search" id="search" aria-label="${esc(t('searchProjects'))}" placeholder="${esc(t('searchProjects'))}"></div>
  <div class="prints" id="project-results">${content.projects.map(projectCard).join('')||esc(t('emptyProjects'))}</div></section>`+cta();
 }
 
@@ -465,7 +606,7 @@ async function render(){
  }
 
 function form(selector,path,success){const f=$(selector);if(!f||preview)return;f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button'),status=f.querySelector('.form-status');b.disabled=true;status.textContent='…';try{await api(path,'POST',Object.fromEntries(new FormData(f)));f.reset();status.textContent=success;}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};}
-form('#contact-form','contact',t('contactSuccess'));if(article){reading(article,cleanup);form('#comment-form','articles/'+article.slug+'/comments',t('commentSuccess'));form('#subscribe-form','subscribe','Subscribed. Thank you — your email is saved for future article updates.');const box=$('#reactions');if(box&&!preview)box.onclick=async e=>{const b=e.target.closest('[data-reaction]');if(!b)return;box.querySelectorAll('button').forEach(x=>x.disabled=true);try{Object.assign(article,await api('articles/'+article.slug+'/reactions','POST',{kind:article.myReaction===b.dataset.reaction?null:b.dataset.reaction}));box.innerHTML=reactions(article);}catch(e){toast(e.message);}finally{box.querySelectorAll('button').forEach(x=>x.disabled=false);}};const copy=async()=>{try{await navigator.clipboard.writeText(location.href);toast(t('linkCopied'));}catch{toast(location.href);}};$('#copy-link').onclick=copy;$('#share-article').onclick=async()=>{if(navigator.share){try{await navigator.share({title:article.title,text:article.excerpt,url:location.href});return;}catch(e){if(e.name==='AbortError')return;}}await copy();};}
+form('#contact-form','contact',t('contactSuccess'));if(article){reading(article,cleanup);form('#comment-form','articles/'+article.slug+'/comments',t('commentSuccess'));form('#subscribe-form','subscribe','Address saved. Follow via RSS for updates while email delivery is off.');const box=$('#reactions');if(box&&!preview)box.onclick=async e=>{const b=e.target.closest('[data-reaction]');if(!b)return;box.querySelectorAll('button').forEach(x=>x.disabled=true);try{Object.assign(article,await api('articles/'+article.slug+'/reactions','POST',{kind:article.myReaction===b.dataset.reaction?null:b.dataset.reaction}));box.innerHTML=reactions(article);}catch(e){toast(e.message);}finally{box.querySelectorAll('button').forEach(x=>x.disabled=false);}};const copy=async()=>{try{await navigator.clipboard.writeText(location.href);toast(t('linkCopied'));}catch{toast(location.href);}};$('#copy-link').onclick=copy;$('#share-article').onclick=async()=>{if(navigator.share){try{await navigator.share({title:article.title,text:article.excerpt,url:location.href});return;}catch(e){if(e.name==='AbortError')return;}}await copy();};}
 const swipeSurface=$('#main');if(swipeSurface&&content.site.swipe){const pages=content.pages.filter(p=>p.visible!==false),idx=pages.findIndex(p=>'/'+p.slug===location.pathname);if(idx>=0){let start=null;const onStart=e=>{if(e.touches.length!==1||e.target.closest('input,textarea,select,button,[contenteditable],dialog,pre,.ac-gallery,table,[data-mode],.engineering')){start=null;return;}start=[e.touches[0].clientX,e.touches[0].clientY];};const onEnd=e=>{if(!start)return;const dx=e.changedTouches[0].clientX-start[0],dy=e.changedTouches[0].clientY-start[1];start=null;if(Math.abs(dx)>78&&Math.abs(dy)<58){const target=dx<0?pages[idx+1]:pages[idx-1];if(target)navigate('/'+target.slug,true,dx<0?1:-1);}};swipeSurface.addEventListener('touchstart',onStart,{passive:true});swipeSurface.addEventListener('touchend',onEnd,{passive:true});cleanup.push(()=>{swipeSurface.removeEventListener('touchstart',onStart);swipeSurface.removeEventListener('touchend',onEnd);});}}
  if(!preview&&content.site.translate&&selectedLanguage!=='en')setTimeout(()=>{if(id===requestId)translatePage(selectedLanguage,{quiet:true});},0);
  if(location.hash)scrollToSection();
@@ -488,19 +629,40 @@ document.addEventListener('click',e=>{
 });
 addEventListener('popstate',()=>render());
 if(!preview&&'serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
-async function draft(){
- if(!window.opener)throw Error('Open this preview from the signed-in studio.');
- await api('admin/session');
+// Only the four public appearance choices go in the URL. Keep the draft in memory.
+function previewStyles(site){
+ const current=document.querySelector('link[rel="stylesheet"][href^="/theme.css"]');
+ const link=document.createElement('link');
+ link.rel='stylesheet';
+ const params=new URLSearchParams({'studio-preview':'1'});
+ for(const key of ['theme','accent','font','corners'])params.set(key,site[key]);
  return new Promise((resolve,reject)=>{
-   const timer=setTimeout(()=>{removeEventListener('message',receive);reject(Error('Return to the studio to preview again.'));},20000);
-   function receive(e){
-     if(e.source!==window.opener||e.origin!==location.origin||e.data?.type!=='studio:preview')return;
-     clearTimeout(timer);removeEventListener('message',receive);
-     resolve(forReaders(e.data.content));
-   }
-   addEventListener('message',receive);
-   window.opener.postMessage({type:'studio:ready'},location.origin);
- });
+   link.onload=()=>{current.remove();resolve();};
+   link.onerror=()=>reject(Error('Could not load the preview theme. Please reload.'));
+   link.href='/theme.css?'+params;
+   current.after(link);
+ }).finally(()=>{link.onload=link.onerror=null;});
+}
+async function draft(){
+ if(!window.opener||window.opener.closed)throw Error('Open this preview from the signed-in studio.');
+ const {port1,port2}=new MessageChannel();
+ let timer;
+ try{
+   const message=new Promise((resolve,reject)=>{
+     port1.onmessage=({data})=>{
+       if(data?.type==='studio:preview')resolve(data.content);
+       else reject(Error('Return to the studio to preview again.'));
+     };
+     window.opener.postMessage({type:'studio:ready'},location.origin,[port2]);
+   });
+   const timeout=new Promise((_,reject)=>{
+     timer=setTimeout(()=>reject(Error('Return to the studio to preview again.')),15000);
+   });
+   const [,data]=await Promise.race([Promise.all([api('admin/session'),message]),timeout]);
+   const visible=forReaders(data);
+   await Promise.race([previewStyles(visible.site),timeout]);
+   return visible;
+ }finally{clearTimeout(timer);port1.close();}
 }
 // An illustrative relay graph. Breadth-first search chooses a shortest route
 // through the enabled relays. The hop budget is independent of the route.
@@ -1234,43 +1396,65 @@ let firstLaunch=()=>{};
 let releaseIntro;
 function beginIntro(){
  const screen=document.getElementById('site-loader');
- if(!screen || !screen.querySelector('.intro-skip') || !screen.showModal || new URLSearchParams(location.search).has('studio-preview'))return;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ if(!screen || new URLSearchParams(location.search).has('studio-preview'))return;
  const button=screen.querySelector('.intro-skip');
+ if(!button)return;
+ const logo=screen.querySelector('.intro-logo');
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ if(reduced.matches || localStorage.getItem('rejvi-motion')==='off')document.documentElement.dataset.motion='false';
  const timers=new Set();
  const after=(ms,fn)=>timers.add(setTimeout(fn,ms));
- const started=performance.now();
- let resolve;
+ let resolve,done=false,rendered=false,readable=false,logoReady=false;
  const closed=new Promise(done=>{resolve=done;});
  const close=()=>{
+   if(done)return;
+   done=true;
    for(const handle of timers)clearTimeout(handle);
-   if(screen.open)screen.close();
+   if(screen.open)screen.close?.();
    screen.remove();
    releaseIntro=null;
    resolve();
  };
+ const finish=()=>{
+   if(done||!rendered||!readable)return;
+   if(reduced.matches||document.documentElement.dataset.motion==='false'){close();return;}
+   screen.classList.add('ready');
+   after(180,()=>screen.classList.add('leaving'));
+   after(400,close);
+ };
+ // A cached reload can finish before the first paint. Start the reading time only
+ // after the logo (or its fallback) and caption have had a frame on screen.
+ const showMark=success=>{
+   if(done||logoReady)return;
+   logoReady=true;
+   if(!success&&logo){
+     const mark=document.createElement('span');
+     mark.className='intro-wordmark';mark.textContent=logo.alt;
+     logo.replaceWith(mark);
+   }
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+     if(done)return;
+     screen.classList.add('started');
+     after(1400,()=>{readable=true;finish();});
+   }));
+ };
+ // Keep skip and the safety deadline independent of image and API requests.
  after(8500,close);
  screen.addEventListener('cancel',e=>{e.preventDefault();close();});
  button.addEventListener('click',close);
- screen.showModal();
- requestAnimationFrame(()=>requestAnimationFrame(()=>screen.classList.add('started')));
- releaseIntro=()=>{
-   if(reduced.matches || document.hidden || document.documentElement.dataset.motion==='false'){
-     close();
-     return closed;
-   }
-   after(Math.max(0,825-(performance.now()-started)),()=>{
-     screen.classList.add('ready');
-     after(220,()=>screen.classList.add('leaving'));
-     after(530,close);
-   });
-   return closed;
- };
+ if(screen.showModal)screen.showModal();else screen.setAttribute('open','');
+ releaseIntro=()=>{rendered=true;finish();return closed;};
+ after(1400,()=>showMark(false));
+ if(!logo||logo.complete)showMark(Boolean(logo?.naturalWidth));
+ else{
+   logo.addEventListener('load',()=>showMark(true),{once:true});
+   logo.addEventListener('error',()=>showMark(false),{once:true});
+ }
 }
 async function finishIntro(){await releaseIntro?.();}
 
 // Keep the loading screen in the visitor's chosen palette while content loads.
-const initialTheme=localStorage.getItem('rejvi-visitor-theme');
+const initialTheme=preview?'auto':localStorage.getItem('rejvi-visitor-theme');
 if(initialTheme==='dark'||initialTheme==='light')document.documentElement.dataset.visitorTheme=initialTheme;
 syncThemeColor();
 beginIntro();
@@ -1281,7 +1465,7 @@ beginIntro();
    if(visible('articles'))articles=await articleList;
    await render();
  }catch(e){
-   $('#main').innerHTML=`<section class="wrap page-head"><h1>Portfolio</h1><p>${esc(e.message)}</p><a class="button" href="/">Reload</a></section>`;
+   $('#main').innerHTML=`<section class="wrap page-head"><h1>Portfolio</h1><p>${esc(e.message)}</p><a class="button" href="${preview?'?studio-preview=1':'/'}">Reload</a></section>`;
  }
 finally{
    await finishIntro();

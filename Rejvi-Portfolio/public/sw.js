@@ -1,4 +1,4 @@
-const CACHE='rejvi-portfolio-v19';
+const CACHE='rejvi-portfolio-v20';
 const SHELL=['/catalog.js','/academic.js','/cases.js','/tools.js','/qr.js','/engravings.js','/classic.css','/academic.css','/cases.css','/tools.css','/dm-sans.woff2','/newsreader.woff2','/newsreader-italic.woff2','/manifest.webmanifest','/','/style.css','/app.js','/shared.js','/theme.css','/favicon.png','/brand/SR_Rejvi_logo.png'];
 const PUBLIC_DATA=['/api/content','/api/articles'];
 
@@ -33,7 +33,8 @@ function publicResponse(event,path,page){
  }).catch(()=>{}));
  return (async()=>{
   let timer;
-  const first=await Promise.race([network,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500);})]);
+  // Content and appearance are editable. Never replace a pending edit with an older copy.
+  const first=PUBLIC_DATA.includes(path)||path==='/theme.css'?await network:await Promise.race([network,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500);})]);
   clearTimeout(timer);
   if(first)return first;
   try{

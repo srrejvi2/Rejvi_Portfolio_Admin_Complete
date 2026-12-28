@@ -9,6 +9,7 @@
 <!--METADATA-->
 <link rel="icon" href="<!--FAVICON-->">
 <link rel="manifest" href="/manifest.webmanifest">
+<link rel="modulepreload" href="/app.js">
 <link rel="preload" as="font" href="/newsreader.woff2" type="font/woff2" crossorigin>
 <link rel="preload" as="font" href="/dm-sans.woff2" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
@@ -22,7 +23,7 @@
 <body>
 <dialog id="site-loader" aria-labelledby="intro-message" translate="no">
  <div class="intro-card">
-  <img class="intro-logo" width="945" height="255" fetchpriority="high" src="<!--LOADER_LOGO-->" alt="SR_Rejvi">
+  <img class="intro-logo" width="945" height="255" fetchpriority="high" loading="eager" src="<!--LOADER_LOGO-->" alt="SR_Rejvi">
   <div class="intro-rule" aria-hidden="true"><i></i></div>
   <span id="intro-message" autofocus tabindex="-1">Loading your experience</span>
  </div>
@@ -30,7 +31,11 @@
 </dialog>
 <a class="skip" href="#main">Skip to content</a>
 <header id="header"></header>
-<main id="main" tabindex="-1"><div class="loading" role="status">Loading portfolio…</div><!--ARTICLE_FALLBACK--></main>
+<main id="main" tabindex="-1">
+ <div class="loading" role="status">Loading your experience</div>
+ <noscript><p class="loading">Enable JavaScript to explore the interactive portfolio.</p></noscript>
+ <!--ARTICLE_FALLBACK-->
+</main>
 <footer id="footer"></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 </body>
