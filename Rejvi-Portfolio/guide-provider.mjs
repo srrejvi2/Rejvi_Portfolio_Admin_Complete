@@ -57,7 +57,10 @@ export async function cloudAnswer({content,body,ip,throttle,db,limit,withStorage
    const abort=AbortSignal.timeout(18000);
    const r=await fetcher('https://api.cloudflare.com/client/v4/accounts/'+account()+'/ai/run/'+model,{
     method:'POST',redirect:'error',headers:{Authorization:'Bearer '+apiToken(),'Content-Type':'application/json'},
-    signal:signal?AbortSignal.any([abort,signal]):abort,body:JSON.stringify({messages,temperature:0.15,max_tokens:320,stream:false})
+    signal:signal?AbortSignal.any([abort,signal]):abort,
+    // Use the available tokens for a short visitor-facing reply.
+    body:JSON.stringify({messages,temperature:0.15,max_completion_tokens:400,
+      chat_template_kwargs:{enable_thinking:false},stream:false,store:false})
    });
    if(!r.ok){
     // Never log credentials, questions, provider error text or request URLs.
@@ -65,9 +68,12 @@ export async function cloudAnswer({content,body,ip,throttle,db,limit,withStorage
     wait();
    }
    const json=await r.json();
-   const output=json?.result?.choices?.[0]?.message?.content??json?.result?.response;
-   if(typeof output!=='string'||!output.trim()||json.success===false){
-    console.warn('Workers AI missing answer');
+   const result=json?.result??json;
+   const choice=result?.choices?.[0];
+   const value=choice?.message?.content??result?.response;
+   const output=Array.isArray(value)?value.filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text).join(' '):value;
+   if(typeof output!=='string'||!output.trim()||choice?.finish_reason==='length'||json?.success===false){
+    console.warn('Workers AI missing answer',choice?.finish_reason==='length'?'limit':choice?'empty':'format');
     wait();
    }
    return {answer:output.trim().slice(0,3800)};
