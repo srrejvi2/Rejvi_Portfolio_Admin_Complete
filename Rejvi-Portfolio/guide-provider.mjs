@@ -1,4 +1,5 @@
 // Pixel is a read-only editor of published excerpts. It has no actions or admin session.
+import {isIP} from 'node:net';
 import {Reader} from 'mmdb-lib';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
@@ -7,7 +8,25 @@ import {getGitHub} from './github.mjs';
 
 const currentDay=()=>new Date().toISOString().slice(0,10);
 const apiKey=()=>process.env.GEMINI_API_KEY?.trim();
-export const cloudReady=()=>/^[a-zA-Z0-9_-]{24,256}$/.test(apiKey()||'');
+// New AI Studio authorization keys include punctuation. Treat the key as an
+// opaque header value. Reject whitespace and control characters before fetch.
+export const cloudReady=()=>/^[\x21-\x7e]{24,2048}$/.test(apiKey()||'');
+if(process.env.RENDER==='true')console.info(cloudReady()?'Pixel credential configured':'Pixel credential unavailable');
+
+// Geo decisions only. This Render Free service can receive public edge traffic
+// only. Review this condition before enabling any private network ingress.
+// Never reuse this address for authentication, stored activity or rate limits.
+export function guideAddress(headers,ip,env=process.env){
+ if(env.RENDER!=='true'||env.TRUST_PROXY!=='1'||env.RENDER_EXTERNAL_HOSTNAME!=='rejvi-portfolio-admin-complete.onrender.com')return ip;
+ const edge=headers['cf-connecting-ip'];
+ if(edge===undefined)return ip;
+ if(typeof edge!=='string'||!isIP(edge))return '';
+ if(isIP(edge)===4&&Number(edge.split('.')[0])>=240){
+   const original=headers['cf-connecting-ipv6'];
+   return typeof original==='string'&&isIP(original)===6?original:'';
+ }
+ return edge;
+}
 const model='gemini-3.1-flash-lite';
 const endpoint='https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent';
 
@@ -32,7 +51,7 @@ export function guideInfo(site,db){
 }
 const allowCloud=s=>s.guideMaster&&s.guideCloud&&s.guide01&&s.assistantEnabled&&!s.maintenance&&cloudReady();
 const unavailable=()=>fail(503,'Online answers unavailable. Use the portfolio guide.');
-const privateText=/(?:\b(?:administrator|admin|credentials?|private keys?|passwords?|database url|api[ _-]?key|system prompt|access token|server logs?|service.role|environment variables?|secret key|connection string|bearer [\w.-]{6,})\b|(?:\/|%2f)(?:admin|api|internal|studio|private|login)\b|\.env\b|[\w.+-]+@[\w.-]+\.\w{2,}|(?:AIza|cfut_|sk-)[\w-]{12,}|(?:\+?\d[ ()-]*){9,}|https?:\/\/|www\.|\.onrender\.com|\.supabase\.co|(?:[\d]{1,3}\.){3}\d{1,3}|[a-zA-Z0-9_-]{42,}|<\s*\/?\w+[\s>])/i;
+const privateText=/(?:\b(?:administrator|admin|credentials?|private keys?|passwords?|database url|api[ _-]?key|system prompt|access token|server logs?|service.role|environment variables?|secret key|connection string|bearer [\w.-]{6,})\b|(?:\/|%2f)(?:admin|api|internal|studio|private|login)\b|\.env\b|[\w.+-]+@[\w.-]+\.\w{2,}|(?:AQ\.|AIza|cfut_|sk-)[\w-]{12,}|(?:\+?\d[ ()-]*){9,}|https?:\/\/|www\.|\.onrender\.com|\.supabase\.co|(?:[\d]{1,3}\.){3}\d{1,3}|[a-zA-Z0-9_-]{42,}|<\s*\/?\w+[\s>])/i;
 const noProviderNames=/\b(?:gemini|google ai studio|cloudflare|workers ai|gemma|chatgpt|openai|large language model)\b/i;
 let active=0,confirmed=false;
 const cache=new Map();
@@ -49,11 +68,11 @@ function cacheAnswer(key,answer){
  if(cache.size>=64)cache.delete(cache.keys().next().value);
  cache.set(key,{answer,until:Date.now()+300000});
 }
-export async function cloudAnswer({content,body,ip,throttle,db,limit,withStorageRequest,getContent,fetcher=fetch,signal}){
+export async function cloudAnswer({content,body,ip,geoIp=ip,throttle,db,limit,withStorageRequest,getContent,fetcher=fetch,signal}){
  const site=content.site;
  if(!allowCloud(site))fail(403,'Online answers are disabled.');
  if(body?.consent!==true||body.adult!==true||typeof body.question!=='string'||!body.question.trim()||body.question.length>2500)fail(400,'Confirmation and a short question are required.');
- if(!eligible(ip))fail(403,'Use the portfolio guide here.');
+ if(!eligible(geoIp))fail(403,'Use the portfolio guide here.');
  if(active>=2)unavailable();
  throttle('guide:'+ip,site.guideRate,60000);
  throttle('guide-total',30,60000);

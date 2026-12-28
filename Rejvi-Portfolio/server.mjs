@@ -1,5 +1,5 @@
 import {getGitHub} from './github.mjs';
-import {eligible,guideInfo,cloudAnswer} from './guide-provider.mjs';
+import {eligible,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
 import {throttle} from './security.mjs';
 import {metadata,sitemap} from './publication.mjs';
 import {forReaders,available,editions} from './public/catalog.js';
@@ -146,13 +146,13 @@ ${items.join('\n')}
  if(path==='/api/guide'&&req.method==='POST'){
   const cancel=new AbortController();
   res.once('close',()=>cancel.abort());
-  return send(200,await cloudAnswer({content:forReaders(getContent()),body:parsed,ip,throttle,db,limit,withStorageRequest,getContent,signal:cancel.signal}));
+  return send(200,await cloudAnswer({content:forReaders(getContent()),body:parsed,ip,geoIp:guideAddress(req.headers,ip),throttle,db,limit,withStorageRequest,getContent,signal:cancel.signal}));
  }
  if(await handleSecurity({path,req,res,readBody,send,auth,session,token,ip,limit}))return;
  if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,'Translation service is unavailable. Please try again shortly.');}}
  if(path==='/api/content'&&req.method==='GET'){
    const c=forReaders(getContent());
-   c.site.guideCloud=Boolean(c.site.guideCloud&&eligible(ip));
+   c.site.guideCloud=Boolean(c.site.guideCloud&&eligible(guideAddress(req.headers,ip)));
    c.site.guideLocal=false;
    // Never block portfolio views on third-party activity. The same in-flight
    // lookup services all readers and the dedicated GitHub page.
