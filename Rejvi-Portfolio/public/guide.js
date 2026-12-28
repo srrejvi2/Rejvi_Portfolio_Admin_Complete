@@ -1,7 +1,7 @@
 import {available, editions} from './catalog.js';
-import {plan, restrictedQuestion, pageSubjectFor} from './evidence.js?v=28';
-import {pixelMark} from './tools.js?v=28';
-import {cloudReply} from './intelligence.js?v=28';
+import {plan, restrictedQuestion, pageSubjectFor} from './evidence.js?v=29';
+import {pixelMark} from './tools.js?v=29';
+import {cloudReply} from './intelligence.js?v=29';
 
 // Tab memory only. A full reload, cleared chat or loss of the page releases it.
 const conversations = new WeakMap();
@@ -320,11 +320,11 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    if(all){
      showSheet('Try a question');sheet.dataset.view='prompts';
    }
-   for(const [n,art,text] of (all?items:items.slice(0,4))){
+ for(const [n,art,text] of (all?items:items.slice(0,3))){
      const chosen=n===9?'Compare '+first+' and '+second:text.replace('Share & Drop',()=>first);
      promptButton(target,chosen,art);
    }
-   $('.rg-more').hidden=items.length<=4;
+   $('.rg-more').hidden=items.length<=3;
    btn('help').hidden=!items.length;
  }
  btn('help').onclick=()=>prompts(true);
@@ -398,6 +398,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    };
    return button;
  }
+ let actionId=0;
  function outputActions(parent,record){
    const row=add(parent,'div','rg-exports');
    const text=[record.title,record.answer,...record.links.map(l=>l.title+'  '+new URL(l.url,location.origin).href)].filter(Boolean).join('\n\n');
@@ -410,16 +411,34 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      }
    };
    actionButton(row,'copy','Copy',copy);
-   if(navigator.share)actionButton(row,'share','Share',()=>navigator.share({title:record.title||'Portfolio guide',text}));
-   actionButton(row,'down','Text',()=>saveBlob(new Blob([text],{type:'text/plain;charset=utf-8'}),'Rejvi-portfolio.txt'));
-   if(enabled(26)&&record.allowPDF)actionButton(row,'pdf','PDF',async b=>{
+   // Keep the primary action visible. Expand other actions in the flow of
+   // the reply so narrow screens and large fonts never need a floating menu.
+   const more=actionButton(row,'down','More',()=>{
+     options.hidden=!options.hidden;
+     more.setAttribute('aria-expanded',String(!options.hidden));
+     if(!options.hidden)row.scrollIntoView({block:'nearest'});
+     else if(options.querySelector('[aria-pressed="true"]'))stopVoice();
+   });
+   const options=add(row,'div','rg-answer-actions');
+   options.id='pixel-actions-'+(++actionId);options.hidden=true;
+   options.setAttribute('role','group');options.setAttribute('aria-label','Answer actions');
+   more.setAttribute('aria-label','More answer actions');
+   more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls',options.id);
+   row.onkeydown=e=>{
+     if(e.key==='Escape'&&!options.hidden){
+       e.preventDefault();e.stopPropagation();more.click();more.focus({preventScroll:true});
+     }
+   };
+   if(navigator.share)actionButton(options,'share','Share',()=>navigator.share({title:record.title||'Portfolio guide',text}));
+   actionButton(options,'down','Text',()=>saveBlob(new Blob([text],{type:'text/plain;charset=utf-8'}),'Rejvi-portfolio.txt'));
+   if(enabled(26)&&record.allowPDF)actionButton(options,'pdf','PDF',async b=>{
      b.disabled=true;
      try{
        const data=await exportPDF(record,content.profile.name);
        if(live()&&parent.isConnected)saveBlob(data,'Rejvi-portfolio.pdf');
      }finally{b.disabled=false;}
    });
-   if(canSpeak())actionButton(row,'volume','Listen',b=>readOut(b,record)).setAttribute('aria-pressed','false');
+   if(canSpeak())actionButton(options,'volume','Listen',b=>readOut(b,record)).setAttribute('aria-pressed','false');
  }
  function begin(question){
    welcome.hidden=true;suggest.replaceChildren();

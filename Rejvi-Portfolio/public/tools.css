@@ -63,20 +63,10 @@ body:has(dialog.portfolio-tool[open]) { overflow:hidden }
 .tool-form:focus-within { border-color:var(--accent) }
 .tool-form input { flex:1; min-width:0; height:2.5rem }
 .tool-form button { color:var(--accent); font-weight:600; min-height:2.5rem }
-.tool-terminal {
-  --tool-muted:#d5dde6; --line:#667382; --accent:#90c7ff;
-  background:#14171d; color:#f9fafb; color-scheme:dark;
-}
-.tool-terminal :is(.tool-log,.tool-form,.tool-suggestions) { font-family:ui-monospace,Consolas,monospace; font-size:.91rem }
-.tool-terminal .tool-log p { white-space:pre-wrap }
-.tool-terminal .tool-form input { font-size:1rem }
-.tool-qr { width:min(25rem,calc(100vw - 2rem)) }
-.tool-share { padding:1.5rem; text-align:center; overflow:auto }
-.tool-share svg { margin:auto; display:block; max-width:100%; height:auto }
-.tool-share p { margin:1rem 0; user-select:all; font-size:.94rem }
-.tool-share .button { color:var(--accent); padding:.65rem 1rem; border:1px solid var(--line) }
-.tool-share [role=status] { display:block; margin-top:.4rem; color:var(--tool-muted); font-size:.85rem }
-
+.gh-stats { margin-top:1.6rem; border-top:1px solid var(--line) }
+.gh-stats summary { cursor:pointer; padding:1.1rem 0; font-weight:600; color:var(--accent) }
+.gh-stats .gh-group { margin-top:1rem }
+.gh-page [data-github-summary] .gh-caption+.gh-group { margin-top:1.5rem }
 .gh-page { padding-block:clamp(3rem,6vw,6rem) clamp(4rem,8vw,8rem); overflow-wrap:anywhere }
 .gh-page a { color:var(--accent); text-underline-offset:.25em; text-decoration-thickness:1px }
 .gh-page a:hover { text-decoration:underline }

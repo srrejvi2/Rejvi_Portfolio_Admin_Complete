@@ -1,3 +1,4 @@
+import {available} from './catalog.js';
 import {esc, external, safeURL, markdown} from './shared.js';
 
 const tools = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -227,8 +228,7 @@ function caseLinks(p, c) {
     external(p.url, c.copy?.liveProject || 'Live project', 'button primary'),
     external(p.github, c.copy?.sourceCode || 'Source code', 'button'),
     external(p.video, 'Watch walkthrough', 'button'),
-    compareLink(c, p),
-    enabled(c, 'skillsEnabled') ? nav('/skills', 'Skills index ↗') : ''
+    compareLink(c, p)
   ].filter(Boolean).join('').replaceAll('<span aria-hidden="true">↗</span>', arrow);
 }
 export function casePage(p, c) {
@@ -254,6 +254,8 @@ export function casePage(p, c) {
     ${sections.map(([key, label], idx) => `<section class="cs-story"><h2><small>${numbered(idx + 1)}</small>${esc(label)}</h2><div>${markdown(p[key])}</div></section>`).join('')}
     ${(demo || image) ? flow : ''}
     ${notes.length ? `<section class="cs-notes">${notes.map(([k, title]) => `<div><h2>${esc(title)}</h2>${markdown(p[k])}</div>`).join('')}</section>` : ''}
+    ${c.pages && available(c,'roadmap') && c.roadmap?.some(x=>x.published) && ['bluetooth-mesh','share-and-drop'].includes(p.id)
+       ? `<div class="cs-upcoming">${nav('/roadmap','Planned experiments ↗')}</div>` : ''}
     ${gallery.length ? `<section class="cs-gallery"><h2>${esc(c.copy?.projectGallery || 'Project gallery')}</h2>${gallery.map((url, i) => `<img src="${esc(url)}" alt="${esc(p.title)} — ${i + 1}" loading="lazy">`).join('')}</section>` : ''}
     ${next ? `<div class="cs-next">${topic('Next project')}${nav(projectURL(next), next.title + ' ↗')}</div>` : ''}
   </article>`;

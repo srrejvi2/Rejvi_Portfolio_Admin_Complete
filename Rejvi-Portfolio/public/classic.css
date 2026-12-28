@@ -717,3 +717,38 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 .close-page{flex-wrap:wrap}
 .close-page p{margin:8px 0 0}
 @media(max-width:560px){.opening .lead-actions{gap:12px 16px}.section-title,.close-page{align-items:flex-start}}
+
+/* Let the projects lead. Keep the technical diagrams and live experiments legible. */
+.opening .atlas figcaption{justify-content:center}
+.opening .lead-copy .hero-headline{font-size:clamp(1.03rem,1.48vw,1.24rem);line-height:1.45}
+.opening .lead-copy .hero-intro{max-width:35em;text-wrap:pretty}
+.opening .lead-actions{gap:20px 28px}
+.opening .lead-actions .quiet-link{min-height:44px}
+.chapter.brief-profile,.chapter.brief-services{padding-block:34px}
+.brief-services .section-title h2,.brief-profile .section-title h2{font-size:clamp(1.8rem,3vw,2.45rem)}
+.brief-profile .personal{font-size:1rem;line-height:1.75}
+.cs-upcoming{margin-block:16px 32px}
+#main:has(#project-results) .page-head{padding-block:clamp(33px,5vw,58px) 18px}
+#main:has(#project-results) .page-head h1{font-size:clamp(2.9rem,5.7vw,4.8rem);margin-bottom:12px}
+#main:has(#project-results) .related-links{margin-top:10px}
+#main .ex-match>summary{min-height:44px;padding:10px 16px}
+#main .ex-match{margin-block:12px 18px}
+#main #project-results{margin-top:18px}
+#main .lab-references:empty{display:none}
+#main .lab-tabs{flex-wrap:wrap}
+#main .engineering{border-top:1px solid var(--line)}
+#main .lab-tabs button{min-height:44px}
+@media(max-width:700px){
+ #main .lab-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;width:100%}
+ #main .lab-tabs button{justify-content:flex-start;white-space:normal;text-align:left;line-height:1.35}
+ .opening .lead-actions{gap:12px 20px}
+ .opening .lead-copy .hero-headline{font-size:1.03rem}
+ #main .ex-match>summary span span{display:none}
+ #main .brief-profile .section-title{margin-bottom:12px}
+}
+@media screen and (forced-colors:none){
+ html[data-ui-style=neumorphism] :is(.lead-actions .quiet-link,.mast .quick:not(:hover):not(:focus-visible):not([aria-expanded=true])){box-shadow:none;background:transparent;color:var(--ink)}
+ html[data-ui-style=neumorphism] .lead-actions .quiet-link{border-radius:0;padding-inline:0;border-block-end:1px solid var(--line)}
+ html[data-ui-style=neumorphism] .lead-actions .quiet-link:hover{border-color:currentColor;color:var(--signal)}
+ html[data-ui-style=neumorphism] :is(.article-aside,.ac-actions,.cs-links,.contact-form) .button:not(.primary){box-shadow:none;border:1px solid var(--line)}
+}

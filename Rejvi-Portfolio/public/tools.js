@@ -4,9 +4,7 @@ import { available, editions } from './catalog.js';
 const base = 'https://github.com/srrejvi2';
 const buttons = {
   command: 'Search portfolio',
-  assistant: 'Portfolio guide',
-  terminal: 'Terminal',
-  qr: 'Share by QR code'
+  assistant: 'Portfolio guide'
 };
 const preview = new URLSearchParams(globalThis.location?.search).get('studio-preview') === '1';
 const visible = list => (Array.isArray(list) ? list : []).filter(item => item.visible !== false && item.published !== false && item.enabled !== false);
@@ -45,15 +43,16 @@ function directory(content, articles) {
     routes.set(page.id, add(page.id, page.label || page.title, '/' + page.slug, 'Page', page.title, page.subtitle, keywords));
   }
   for (const [id, title] of Object.entries(editions)) {
+    if (id==='software' && !visible(content.software).some(x=>x.published&&safeURL(x.url))) continue;
+    if (id==='roadmap' && !visible(content.roadmap).some(x=>x.published)) continue;
     if (available(content, id)) routes.set(id, add(id, title, '/' + id, 'Page'));
   }
   const tool = key => content.site.advancedToolsEnabled === true && content.site[key + 'Enabled'] === true;
   if (routes.has('work') && content.site.demosEnabled !== false && content.sections?.some(s=>s.visible&&s.id==='projects')) {
+    add('lab', 'Engineering lab', '/#lab', 'Page', 'interactive experiments');
     for (const [key, name, keywords] of [
       ['mesh','Mesh routing','bluetooth network offline connections hop limit'],
-      ['transfer','File transfer','share and drop speed bandwidth time calculator'],
-      ['sort','Sorting','algorithm insertion selection'],
-      ['pen','Fourier pen','drawing animation sketch waves art']
+      ['transfer','File transfer','share and drop speed bandwidth time calculator']
     ]) add('lab-'+key, name, '/#lab-'+key, 'Engineering lab', keywords);
     if (tool('apiPlayground')) add('lab-api', 'API playground', '/#lab-api', 'Engineering lab', 'HTTP JSON GET requests');
     if (tool('benchmark')) add('lab-benchmark', 'Performance benchmark', '/#lab-benchmark', 'Engineering lab', 'linear binary search speed');
@@ -108,11 +107,10 @@ function palette(dialog, index, site, open) {
     <div class="tool-hints"><span>↑ ↓ &nbsp; Move</span><span>Enter &nbsp; Open</span><span>Esc &nbsp; Close</span></div>`);
   const input = dialog.querySelector('input');
   const list = dialog.querySelector('[role=listbox]');
-  const actions = ['assistant', 'terminal'].filter(k => site[k + 'Enabled'] !== false)
-    .map(action => ({
-      title: action === 'assistant' && site.guideMaster && site.guide01 ? 'Ask Pixel · Portfolio guide' : buttons[action],
-      action, category: 'Tool'
-    }));
+  const actions = site.assistantEnabled === false ? [] : [{
+    title: site.guideMaster && site.guide01 ? 'Ask Pixel · Portfolio guide' : buttons.assistant,
+    action:'assistant', category:'Tool'
+  }];
   let entries = [], selected = 0;
   function select(i) {
     if (!entries.length) return;
@@ -127,7 +125,7 @@ function palette(dialog, index, site, open) {
     const q = normal(input.value);
     entries = q
       ? [...actions.filter(a => normal(a.title + ' ' + a.action).includes(q)), ...index.find(q)].slice(0, 30)
-      : [...index.recent, ...actions, ...index.routes.values()];
+      : [...index.recent.slice(0,2), ...actions, ...[...index.routes.values()].filter(x=>x.id!=='roadmap')];
     list.innerHTML = entries.map((item, i) => {
       const tag = item.action ? 'button' : 'a';
       const attr = item.action ? `type="button" data-open="${item.action}"` : itemLink(item);
@@ -180,14 +178,16 @@ const topics = [
 const filler = new Set('a an the what how is he do you your can i tell me does have of for about to his show apa apakah yang dan di saya কী কি তার তিনি'.split(' '));
 const terms = q => normal(q).split(' ').filter(t => t && !filler.has(t));
 
-function answer(query, content, index, terminal) {
+function answer(query, content, index) {
   const { routes, find, projects, writing } = index;
   const p = content.profile;
+  const training = p.internship==='Industrial training concludes on November 20, 2026.'
+    ? 'Industrial training completed on 20 November 2026.' : p.internship;
   const q = normal(query);
   const words = terms(query);
   const lang = /[\u0980-\u09ff]/u.test(q) ? 2 :
     /\b(apa|apakah|siapa|di|mana|bagaimana|kemahiran|hubungi|menghubungi|projek|pendidikan|belajar|pengalaman|universiti|bahasa|nama|sijil|kerja|penyelidikan|tulisan|profil|anugerah|artikel|emel|peluang|tentang|teknologi|lokasi)\b/.test(q) ? 1 : 0;
-  if (!terminal) {
+  {
     const questions = [...visible(content.assistant).filter(x => x.published), ...visible(content.faqs)];
     const match = questions.find(x => q && normal(x.title) === q) ||
       (words.length > 1 && questions.find(x => words.every(t => terms(x.title).includes(t))));
@@ -196,7 +196,7 @@ function answer(query, content, index, terminal) {
       links: safeURL(match.url) ? [{ title: 'Source ↗', url: match.url, external: true }] : []
     };
   }
-  if (!terminal) {
+  {
     const project = projects.find(item => item.label && item.label !== 'portfolio' &&
       (' ' + q + ' ').includes(' ' + item.label + ' '));
     if (project) {
@@ -220,12 +220,13 @@ function answer(query, content, index, terminal) {
         case 'contact': body = joined(p.email, p.preferredContact, p.contactHours); break;
         case 'location': body = p.location; break;
         case 'languages': body = p.languages; break;
-        case 'work': body = joined(p.availability, p.internship, p.workPreference); break;
+        case 'work': body = joined(content.site.availabilityEnabled!==false && p.availability, training, p.workPreference); break;
         case 'projects': links = [...projects.slice(0, 5), source]; break;
         case 'articles': links = [...writing.slice(0, 5), source]; break;
         case 'achievements': body = summary('awards', 'certifications'); break;
         case 'research': body = summary('research', 'manuscripts'); break;
-        case 'education': case 'experience': case 'skills': body = summary(id); break;
+        case 'experience': body = joined(summary(id), training); break;
+        case 'education': case 'skills': body = summary(id); break;
       }
       return { title: topic[lang + 2], body, links };
     }
@@ -239,102 +240,37 @@ function answer(query, content, index, terminal) {
   ][lang] };
 }
 
-function conversation(dialog, index, content, terminal) {
-  const aliases = { whoami: 'about', awards: 'achievements', projects: 'work', work: 'projects', cv: 'resume' };
-  const prompts = terminal ? ['help', 'whoami', 'projects', 'skills'] : ['Projects', 'Skills', 'Education', 'Contact'];
-  const help = 'whoami   projects   skills   education   experience   awards   research   github   articles   resume   contact\nls   search <term>   open <page or project>   clear   exit';
+function conversation(dialog, index, content) {
+  const prompts = ['Projects', 'Skills', 'Education', 'Contact'];
   dialog.insertAdjacentHTML('beforeend', `
     <div role="log" aria-live="polite" class="tool-log" tabindex="0" aria-label="Responses"></div>
     <div class="tool-suggestions">${prompts.map(s => `<button type="button">${s}</button>`).join('')}</div>
     <form method="dialog" class="tool-form">
-      ${terminal ? '<span aria-hidden="true">$</span>' : ''}
-      <input type="text" maxlength="200" aria-label="${terminal ? 'Command' : 'Question'}" autocomplete="off"
-        autocapitalize="none" spellcheck="false" placeholder="${terminal ? 'Enter a command…' : 'Ask a question…'}" autofocus required>
-      <button type="submit">${terminal ? 'Run' : 'Ask'} ↵</button>
+      <input type="text" maxlength="200" aria-label="Question" autocomplete="off"
+        autocapitalize="none" spellcheck="false" placeholder="Ask a question…" autofocus required>
+      <button type="submit">Ask ↵</button>
     </form>`);
   const form = dialog.querySelector('form');
   const input = form.querySelector('input');
   const log = dialog.querySelector('[role=log]');
-  const history = [];
-  let pos = 0;
   function append({ title, body, links = [] }, question = '') {
     const entry = document.createElement('div');
-    entry.innerHTML = `${question ? `<p class="tool-question">${terminal ? '$ ' : ''}${esc(question)}</p>` : ''}
+    entry.innerHTML = `${question ? `<p class="tool-question">${esc(question)}</p>` : ''}
       ${title ? `<strong>${esc(title)}</strong>` : ''}${body ? `<p>${esc(body)}</p>` : ''}
       ${links.map(link => `<a ${itemLink(link)}>${esc(link.title)}</a>`).join('')}`;
     log.append(entry);
     if (log.children.length > 25) log.firstElementChild.remove();
     log.scrollTop = entry.offsetTop;
   }
-  append(terminal ? { title: 'Portfolio commands', body: help } :
-    { title: 'What would you like to know?', body: 'Search this portfolio in English, বাংলা or Bahasa Melayu. Questions stay in this tab.' });
+  append({ title: 'What would you like to know?', body: 'Search this portfolio in English, বাংলা or Bahasa Melayu. Questions stay in this tab.' });
   function run(text) {
     if (!text) return;
     input.value = '';
     input.focus();
-    if (!terminal) return append(answer(text, content, index, false), text);
-    history.push(text);
-    if (history.length > 40) history.shift();
-    pos = history.length;
-    const [cmd, ...words] = text.toLowerCase().split(/\s+/);
-    const arg = words.join(' ');
-    switch (cmd) {
-      case 'exit': return dialog.close();
-      case 'clear': return log.replaceChildren();
-      case 'help': return append({ body: help }, text);
-      case 'ls': return append({ links: [...index.routes.values()] }, text);
-      case 'search': {
-        const links = index.find(arg).slice(0, 12);
-        return append(links.length ? { links } : { body: 'No match. Try search project' }, text);
-      }
-      case 'open': {
-        const match = index.items.find(x => x.id === arg || x.label === normal(arg)) ||
-          index.routes.get(aliases[arg]);
-        if (!arg || !match) return append({ body: 'Unknown destination. Use ls to list pages.' }, text);
-        append({ links: [match] }, text);
-        return log.lastElementChild.querySelector('a').click();
-      }
-      default: {
-        if (!arg && /^[a-z]+$/.test(cmd) && topics.some(([id]) => id === cmd || id === aliases[cmd])) {
-          return append(answer(cmd === 'work' ? 'projects' : cmd, content, index, true), text);
-        }
-        return append({ body: 'Unknown command. Type help to see available commands.' }, text);
-      }
-    }
+    append(answer(text, content, index), text);
   }
   form.onsubmit = event => { event.preventDefault(); run(input.value.trim()); };
   dialog.querySelectorAll('.tool-suggestions button').forEach(b => { b.onclick = () => run(b.textContent); });
-  if (terminal) input.onkeydown = event => {
-    if (!['ArrowUp', 'ArrowDown'].includes(event.key) || event.isComposing) return;
-    event.preventDefault();
-    pos = Math.max(0, Math.min(history.length, pos + (event.key === 'ArrowUp' ? -1 : 1)));
-    input.value = history[pos] || '';
-  };
-}
-
-async function share(dialog, value) {
-  const url = new URL(value || location.pathname, location.origin);
-  if ((url.origin !== location.origin && url.protocol !== 'https:') ||
-      !['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error('Invalid URL');
-  dialog.insertAdjacentHTML('beforeend', `
-    <div class="tool-share">
-      <div data-code aria-live="polite">Preparing QR code…</div>
-      <p>${esc(url.href)}</p>
-      <button type="button" class="button" data-copy-url>Copy link</button>
-      <span role="status"></span>
-    </div>`);
-  dialog.querySelector('[data-copy-url]').onclick = async () => {
-    const status = dialog.querySelector('[role=status]');
-    try {
-      await navigator.clipboard.writeText(url.href);
-      status.textContent = 'Link copied.';
-    } catch { status.textContent = 'Select the link above to copy it manually.'; }
-  };
-  const { qrSvg } = await import('./qr.js');
-  if (!dialog.isConnected) return;
-  const target = dialog.querySelector('[data-code]');
-  target.innerHTML = qrSvg(url.href);
-  target.querySelector('svg').setAttribute('aria-label', 'QR code for ' + url.href);
 }
 
 // Separate paint IDs let the dock and the chat header share this original portrait.
@@ -379,9 +315,8 @@ export function pixelMark() {
 }
 
 // The location and Skip preference belong to this visitor, never to the public profile.
-const pixelHints = ['Ask me', 'Drag to move · Tap to ask', 'Ask me about a project'];
 const pixelLocation = 'rejvi.pixel.position.v1', pixelWelcome = 'rejvi.pixel.welcome.v1';
-let nextHint = 0, hintIndex = 0, greeted = false, waved = false;
+let waved = false;
 let savedPoint, skipped = false;
 if (!preview) {
   try {
@@ -399,7 +334,7 @@ function mountPixel(signal) {
     aria-haspopup="dialog" aria-description="Drag or use the arrow keys to move Pixel. Press Home to reset."
     title="Ask Pixel · Drag or use arrow keys to move · Home to reset">${pixelMark()}<span class="pixel-hint" aria-hidden="true">Ask me · Drag to move</span></button>
     <div class="pixel-invite" hidden>
-      <button type="button" class="pixel-ask" data-assistant aria-haspopup="dialog">Ask me a question <span aria-hidden="true">↗︎</span><small>Tap to chat · Drag to move</small></button>
+      <button type="button" class="pixel-ask" data-assistant aria-haspopup="dialog">Ask me <span aria-hidden="true">↗︎</span><small>Drag to move</small></button>
       <button type="button" class="pixel-skip">Skip</button>
     </div>`;
   document.body.append(dock);
@@ -408,7 +343,7 @@ function mountPixel(signal) {
   const header = document.getElementById('header');
   const root = document.documentElement;
   const clamp = (value, max) => Math.max(0, Math.min(value, max));
-  let hintTimer, hideTimer, step, pointer, ignoreClick = false;
+  let hintTimer, step, pointer, ignoreClick = false;
   function save(point) {
     savedPoint = point;
     if (preview) return;
@@ -417,20 +352,17 @@ function mountPixel(signal) {
       else localStorage.removeItem(pixelLocation);
     } catch {}
   }
-  function quiet() {
-    clearTimeout(hideTimer);
-    button.classList.remove('pixel-hello');
-  }
   // Visitors who dismissed the welcome can bring it back without clearing site data.
   const tips = document.createElement('button');
   tips.type = 'button';
   tips.textContent = 'Show Pixel tips';
-  document.querySelector('#directory-panel [data-assistant]')?.after(tips);
+  tips.hidden = !skipped;
+  document.querySelector('#directory-panel .links-grid a[href="/privacy"]')?.before(tips);
   tips.addEventListener('click', () => {
     skipped = waved = false;
+    tips.hidden = true;
     if (!preview) try { localStorage.removeItem(pixelWelcome); } catch {}
     clearTimeout(hintTimer);
-    quiet();
     dock.classList.remove('pixel-away','pixel-wave');
     requestAnimationFrame(() => {
       if (signal.aborted) return;
@@ -439,36 +371,27 @@ function mountPixel(signal) {
     });
   }, {signal});
   function greet() {
-    if (document.hidden || signal.aborted || (skipped && greeted)) return;
+    if (document.hidden || signal.aborted || skipped) return;
     if (!root.classList.contains('introduced') || document.querySelector('dialog[open]') ||
         getComputedStyle(dock).visibility !== 'visible' || pointer) {
       hintTimer = setTimeout(greet, 600);
       return;
     }
-    const motion = root.dataset.motion === 'true';
-    if (!skipped) {
-      // Only the entrance and wave end after two seconds. Skip dismisses the message.
-      invite.hidden = false;
-      dock.classList.add('pixel-welcome');
-      if (motion && !waved) dock.classList.add('pixel-wave');
-      waved = true;
-      schedule();
-    } else if (motion && !button.matches(':focus-visible,:hover')) {
-      hint.textContent = pixelHints[hintIndex++ % pixelHints.length];
-      button.classList.add('pixel-hello');
-      schedule();
-      hideTimer = setTimeout(quiet, 3900);
-    }
-    nextHint = Date.now() + 32000;
-    if (skipped) hintTimer = setTimeout(greet, 32000);
+    // The greeting stays up until dismissed. Hover and keyboard hints still work after Skip.
+    invite.hidden = false;
+    dock.classList.add('pixel-welcome');
+    if (root.dataset.motion === 'true' && !waved) dock.classList.add('pixel-wave');
+    waved = true;
+    schedule();
   }
   function resume() {
-    quiet();
     clearTimeout(hintTimer);
-    if (!document.hidden && invite.hidden) hintTimer = setTimeout(greet, skipped ? Math.max(2200, nextHint - Date.now()) : 350);
+    if (!skipped && !document.hidden && invite.hidden) hintTimer = setTimeout(greet, 350);
   }
   dock.querySelector('.pixel-skip').addEventListener('click', e => {
-    skipped = greeted = true;
+    skipped = true;
+    tips.hidden = false;
+    clearTimeout(hintTimer);
     if (!preview) try { localStorage.setItem(pixelWelcome, 'skip'); } catch {}
     invite.hidden = true;
     dock.classList.remove('pixel-welcome','pixel-wave');
@@ -496,7 +419,9 @@ function mountPixel(signal) {
     const travel = manual ? Math.min(height, Math.max(120, size + ih + 16)) : height;
     const low = Math.max(0, y - travel - 20 - ih), high = y + size + travel + 20 + ih;
     if (!dragging) {
-      for (const control of document.querySelectorAll(':is(#main,#footer) :is(a,button,input,textarea,select,summary,.feed-options,.subscribe-form .form-status)')) {
+      // The first invitation must leave room for section titles as well as links.
+      const titles = !manual && !invite.hidden ? ', #main :is(h1,h2,h3,.eyebrow)' : '';
+      for (const control of document.querySelectorAll(':is(#main,#footer) :is(a,button,input,textarea,select,summary,.feed-options,.subscribe-form .form-status)' + titles)) {
         const r = control.getBoundingClientRect();
         if (!r.width || !r.height || r.bottom < low+top || r.top > high+top) continue;
         if (control.localName === 'a' && r.height > 2*size && r.width > 2*size) continue;
@@ -582,7 +507,7 @@ function mountPixel(signal) {
     const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
     if (!pointer.moved && Math.hypot(dx,dy) < 6) return;
     if (!pointer.moved) {
-      quiet(); ignoreClick = pointer.moved = true;
+      ignoreClick = pointer.moved = true;
       dock.classList.add('pixel-dragging');
     }
     const area = bounds();
@@ -602,7 +527,6 @@ function mountPixel(signal) {
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture']) dock.addEventListener(name,release,{signal});
   dock.addEventListener('click', e => {
-    quiet();
     if (ignoreClick && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); }
     ignoreClick = false;
   }, {signal});
@@ -624,11 +548,9 @@ function mountPixel(signal) {
   window.addEventListener('scroll',schedule,{passive:true,signal});
   window.addEventListener('resize',schedule,{signal});
   document.addEventListener('visibilitychange',resume,{signal});
-  document.addEventListener('rejvi-motion-stop',quiet,{signal});
   button.addEventListener('pointerenter',schedule,{signal});
   button.addEventListener('focus',schedule,{signal});
   signal.addEventListener('abort', () => {
-    quiet();
     clearTimeout(hintTimer);
     cancelAnimationFrame(step);
     observer?.disconnect();
@@ -649,13 +571,12 @@ export function mountTools(content, articles, cleanup) {
   const hasPixel = site.guideMaster && site.guide01 && site.assistantEnabled;
   if (hasPixel) mountPixel(signal);
   if (location.pathname.startsWith('/projects/')) index = directory(content, articles);
-  function open(mode, value) {
+  function open(mode) {
     if (site[mode + 'Enabled'] === false || (document.querySelector('dialog[open]') && !active?.open)) return;
     active?.close();
     active?.remove();
     const panel = document.querySelector('#directory-panel');
     if (panel?.contains(document.activeElement) && panel.hidden) document.querySelector('#directory')?.focus();
-    if (mode === 'assistant') greeted = true;
     const dialog = document.createElement('dialog');
     active = dialog;
     dialog.className = 'portfolio-tool tool-' + mode;
@@ -680,45 +601,36 @@ export function mountTools(content, articles, cleanup) {
       if (active === dialog) active = null;
     };
     document.body.append(dialog);
-    if (mode === 'qr') {
-      share(dialog, value).catch(() => {
-        const target = dialog.querySelector('[data-code]');
-        if (target) target.textContent = 'Unable to create this QR code.';
-        else dialog.insertAdjacentHTML('beforeend', '<p class="tool-share">Unable to create this QR code.</p>');
+    index ??= directory(content, articles);
+    if (mode === 'command') palette(dialog, index, site, open);
+    else if (mode === 'assistant' && site.guideMaster) {
+      // A delayed or unavailable optional module must never prevent the site from loading.
+      const message = document.createElement('p');
+      message.className = 'rg-opening';
+      message.setAttribute('role', 'status');
+      message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
+      dialog.append(message);
+      import('./guide.js?v=29').then(({mountGuide}) => {
+        if (!dialog.open || !dialog.isConnected) return;
+        return mountGuide(dialog, content, articles, { preview, signal: life.signal });
+      }).catch(() => {
+        if (!dialog.open || !dialog.isConnected) return;
+        dialog.classList.remove('rg-guide');
+        dialog.replaceChildren();
+        dialog.innerHTML = `<div class="tool-head"><h2 id="tool-title">${hasPixel ? 'Pixel' : 'Portfolio guide'}</h2><button type="button" aria-label="Close">×</button></div>`;
+        dialog.querySelector('button').onclick = () => dialog.close();
+        if (site.guide28) conversation(dialog, index, content);
+        else dialog.insertAdjacentHTML('beforeend','<p class="rg-opening">The guide is unavailable. Please refresh and try again.</p>');
       });
-    } else {
-      index ??= directory(content, articles);
-      if (mode === 'command') palette(dialog, index, site, open);
-      else if (mode === 'assistant' && site.guideMaster) {
-        // A delayed or unavailable optional module must never prevent the site from loading.
-        const message = document.createElement('p');
-        message.className = 'rg-opening';
-        message.setAttribute('role', 'status');
-        message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
-        dialog.append(message);
-        import('./guide.js?v=28').then(({mountGuide}) => {
-          if (!dialog.open || !dialog.isConnected) return;
-          return mountGuide(dialog, content, articles, { preview, signal: life.signal });
-        }).catch(() => {
-          if (!dialog.open || !dialog.isConnected) return;
-          dialog.classList.remove('rg-guide');
-          dialog.replaceChildren();
-          dialog.innerHTML = `<div class="tool-head"><h2 id="tool-title">${hasPixel ? 'Pixel' : 'Portfolio guide'}</h2><button type="button" aria-label="Close">×</button></div>`;
-          dialog.querySelector('button').onclick = () => dialog.close();
-          if (site.guide28) conversation(dialog, index, content, false);
-          else dialog.insertAdjacentHTML('beforeend','<p class="rg-opening">The guide is unavailable. Please refresh and try again.</p>');
-        });
-      } else conversation(dialog, index, content, mode === 'terminal');
-    }
+    } else conversation(dialog, index, content);
     dialog.showModal();
   }
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-command],[data-assistant],[data-terminal],[data-qr]');
+    const button = event.target.closest('[data-command],[data-assistant]');
     if (!button) return;
     event.preventDefault();
     const mode = Object.keys(buttons).find(k => button.hasAttribute('data-' + k));
-    const anchor=button.dataset.qr===location.pathname&&/^#(?:lab(?:-(?:mesh|sort|transfer|pen))?|study-[a-z0-9-]+)$/.test(location.hash)?location.hash:'';
-    open(mode, anchor?location.pathname+anchor:button.dataset.qr);
+    open(mode);
   }, { signal });
   document.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k' || event.isComposing) return;
@@ -885,10 +797,10 @@ export function githubPage(content) {
       <div><span class="gh-label">Public code</span><h1>GitHub</h1></div>
       ${ghLink(base, '@srrejvi2')}
     </div>
+    ${sources.length ? `<section class="gh-group"><h2>Project sources</h2><ul>${sources.map(p => `<li>${ghLink(p.github, p.title)}</li>`).join('')}</ul></section>` : ''}
     <div data-github-summary aria-live="polite">
       ${preview ? '<p class="gh-message">Activity is available on the published site.</p>' : publishedSample()}
     </div>
-    ${sources.length ? `<div class="gh-group"><h2>Project sources</h2><ul>${sources.map(p => `<li>${ghLink(p.github, p.title)}</li>`).join('')}</ul></div>` : ''}
   </section>`;
 }
 
@@ -923,10 +835,9 @@ function githubSummary(data, sample=false) {
     if (repo.language && !repo.fork) languages.set(repo.language, (languages.get(repo.language) || 0) + 1);
   }
   const languageList = [...languages].sort((a, b) => b[1] - a[1]);
-  const links = repositories.slice(0, 10).map(repo => `<li>
+  const links = repositories.slice(0, 5).map(repo => `<li>
     ${ghLink(base + '/' + repo.name, repo.name)}
-    <small>${esc(joined(repo.language, repo.fork && 'Fork', repo.stars + (repo.stars === 1 ? ' star' : ' stars'),
-      repo.forks + (repo.forks === 1 ? ' fork' : ' forks')))}</small>${ghDate(repo.pushedAt)}
+    <small>${esc(joined(repo.language, repo.fork && 'Fork'))}</small>${ghDate(repo.pushedAt)}
   </li>`);
   const recent = (events || []).slice(0, 5).map(e => `<li>
     <span>${esc(e.kind)} · ${ghLink(base + '/' + e.name, e.name)}</span>${ghDate(e.date)}
@@ -936,6 +847,8 @@ function githubSummary(data, sample=false) {
   </li>`);
   const feed = (rows, missing) => rows.length ? `<ul>${rows.join('')}</ul>` : `<p class="gh-caption">${missing}</p>`;
   return `
+    <section class="gh-group"><h2>Recent commits</h2>${feed(changes, commits ? 'No recent default-branch commits found.' : 'Commit history is unavailable.')}</section>
+    <details class="gh-stats"><summary>Repositories, languages and activity</summary>
     <div class="gh-columns">
       ${events ? eventCalendar(events, fetchedAt) : '<section class="gh-group"><h2>Public activity</h2><p>The activity feed is unavailable.</p></section>'}
       <section class="gh-group"><h2>Primary languages</h2>
@@ -947,10 +860,8 @@ function githubSummary(data, sample=false) {
     </div>
     <section class="gh-group"><h2>Repositories</h2>${feed(links, 'No public repositories listed.')}
       <p class="gh-caption">${ghLink(base + '?tab=repositories', 'See all repositories')}</p></section>
-    <div class="gh-columns">
-      <section class="gh-group"><h2>Recent commits</h2>${feed(changes, commits ? 'No recent default-branch commits found.' : 'Commit history is unavailable.')}</section>
-      <section class="gh-group"><h2>Recent events</h2>${feed(recent, events ? 'No recent public events found.' : 'Event history is unavailable.')}</section>
-    </div>
+    <section class="gh-group"><h2>Recent events</h2>${feed(recent, events ? 'No recent public events found.' : 'Event history is unavailable.')}</section>
+    </details>
     <p class="gh-caption">${sample ? "Selected public repositories. Snapshot recorded" : "Based on up to 100 public repositories owned by @srrejvi2. Last checked"} ${ghDate(fetchedAt)} at ${esc(fetchedAt.slice(11,16))} UTC.</p>`;
 }
 
@@ -963,7 +874,13 @@ async function loadGitHub(container, signal) {
     if (!response.ok) throw Error('Unavailable');
     const data = await response.json();
     if (!data.available) throw Error('Unavailable');
-    if (!signal.aborted) container.innerHTML = githubSummary(data);
+    if (!signal.aborted) {
+      const expanded=container.querySelector('.gh-stats')?.open;
+      const focused=container.querySelector('summary')===document.activeElement;
+      container.innerHTML = githubSummary(data);
+      if(expanded) container.querySelector('.gh-stats').open=true;
+      if(focused) container.querySelector('summary').focus({preventScroll:true});
+    }
   } catch {
     if (signal.aborted) return;
     if (!container.querySelector('.gh-columns')) container.innerHTML = publishedSample();

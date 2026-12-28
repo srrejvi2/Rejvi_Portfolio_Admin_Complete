@@ -103,13 +103,28 @@
 .ac .ac-gallery figure { margin:0 }
 .ac .ac-gallery img { max-height:69dvh; margin:auto }
 .ac .ac-gallery figcaption { margin-top:.55rem; color:var(--muted) }
-.ac .ac-switch { display:flex; gap:clamp(.6rem, 3.5vw, 2.8rem); border-bottom:1px solid var(--line) }
+.ac .ac-switch { display:flex; flex-wrap:wrap; gap:clamp(.6rem, 3.5vw, 2.8rem); border-bottom:1px solid var(--line) }
 .ac .ac-switch button {
   background:transparent; font-weight:600; color:var(--muted); font-size:clamp(.85rem,2vw,1rem);
   padding:.7rem 0; border:0; border-bottom:2px solid transparent; margin-bottom:-1px;
 }
 .ac .ac-switch [aria-pressed=true] { color:var(--accent); border-color:currentColor }
-.ac .ac-cv-controls { padding-block:.6rem 2.2rem }
+.ac .ac-cv-controls {
+  display:flex; flex-wrap:wrap; align-items:flex-start; gap:.55rem 1.8rem;
+  margin:0 auto; max-width:61rem; padding-bottom:2rem;
+}
+.ac .ac-cv-controls .ac-formats { border:0; padding:0; flex:1 1 16rem }
+.ac .ac-formats summary { padding:.8rem 0; width:fit-content; font-size:.96rem }
+.ac .ac-formats .ac-switch { gap:.35rem 1.4rem }
+.ac .ac-formats .ac-actions { margin-top:.55rem }
+.ac .ac-formats p { font-size:.93rem }
+.ac summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+.ac .ac-contact-info { margin-top:1.5rem }
+.ac .ac-more > summary { font-size:.94rem; color:var(--muted) }
+.ac .ac-more[open] > summary { margin-bottom:1rem }
+.ac .ac-more > details { padding-left:1rem }
+.ac .ac-contact-info dl { margin-block:1rem 0 }
+.ac [data-route]:is(:hover,:focus-visible) { text-decoration:underline; text-underline-offset:.16em }
 .ac .ac-cv {
   background:var(--ac-paper); border:1px solid var(--line);
   padding:clamp(1.15rem,5.5vw,5rem); max-width:61rem; margin:auto; font-size:1rem;
