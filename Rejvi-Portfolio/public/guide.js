@@ -184,7 +184,6 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  const canSpeak=()=>enabled(8)&&synth&&window.SpeechSynthesisUtterance;
  const online=()=>navigator.onLine!==false;
  const canCloud=()=>enabled(1)&&content.site.guideCloud===true&&!preview&&online();
- let cloudDisclosed=false;
  dialog.classList.add('rg-guide');
  dialog.innerHTML=`
  <div class="rg-head">
@@ -218,11 +217,11 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      </div>
    </div>
  </form>
- <p class="rg-note" id="pixel-privacy"></p>`;
+ <p class="rg-note" id="pixel-privacy"><a href="/privacy" data-route>Privacy</a></p>`;
  const $=s=>dialog.querySelector(s),btn=name=>$('[data-rg="'+name+'"]');
  const scroll=$('.rg-scroll'),log=$('.rg-log'),welcome=$('.rg-welcome'),suggest=$('.rg-suggest');
  const form=$('form'),field=$('textarea'),send=$('.rg-submit');
- const feedback=$('.rg-feedback'),sheet=$('.rg-sheet'),body=$('.rg-body'),note=$('.rg-note');
+ const feedback=$('.rg-feedback'),sheet=$('.rg-sheet'),body=$('.rg-body');
  const toEnd=()=>{scroll.scrollTop=scroll.scrollHeight;};
  function message(text,persist=false){
    clearTimeout(noticeTimer);feedback.textContent=text;feedback.hidden=!text;
@@ -236,19 +235,45 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    btn('help').disabled=active;btn('mic').disabled=active;
    btn('clear').disabled=!active&&!log.childElementCount&&!field.value;
  }
- function updateNotice(){
-   cloudDisclosed=canCloud();
-   $('.rg-name span').textContent=cloudDisclosed?'Rejvi’s AI assistant':'Rejvi’s portfolio guide';
-   note.textContent=cloudDisclosed
-     ?'For adults 18+. Simple answers stay local. Sending allows AI assistance for complex questions. Omit personal details. '
-     :preview?'Studio preview uses the portfolio guide. '
-     :!online()?'You’re offline. Answers use the portfolio on this page. '
-     :enabled(1)?'AI chat is offline. Answers come from the published portfolio. '
-     :'Answers come from the published portfolio. ';
-   const link=add(note,'a','','Privacy');link.href='/privacy';link.dataset.route='';
+ function updateSubtitle(){
+   $('.rg-name span').textContent=canCloud()?'Rejvi’s AI assistant':'Rejvi’s portfolio guide';
  }
- window.addEventListener('online',updateNotice,{signal});
- window.addEventListener('offline',updateNotice,{signal});
+ window.addEventListener('online',updateSubtitle,{signal});
+ window.addEventListener('offline',updateSubtitle,{signal});
+ // Only ask when an online answer is actually possible. Sending a question
+ // or following the privacy link does not confirm age or consent.
+ function chooseOnline(area,lang,job){
+   if(session.onlineAI!==undefined)return session.onlineAI;
+   const [prompt,yes,no]=({
+     bn:['এই চ্যাটে জটিল প্রশ্নের জন্য অনলাইন AI ব্যবহার করবেন?','আমি প্রাপ্তবয়স্ক, AI ব্যবহার করব','শুধু পোর্টফোলিও থেকে উত্তর দিন'],
+     hi:['इस चैट में जटिल सवालों के लिए ऑनलाइन AI इस्तेमाल करें?','मैं वयस्क हूँ, AI इस्तेमाल करें','सिर्फ़ पोर्टफ़ोलियो से जवाब दें'],
+     ms:['Gunakan AI dalam talian untuk soalan rumit dalam perbualan ini?','Saya dewasa, gunakan AI','Gunakan portfolio sahaja']
+   })[lang]||['Use online AI for complex questions in this chat?','I’m an adult, use AI','Use the portfolio only'];
+   const wait=area.querySelector('.rg-wait');
+   wait.hidden=true;
+   area.setAttribute('aria-busy','false');
+   const group=add(area,'div','rg-suggest');
+   group.setAttribute('role','group');group.setAttribute('aria-label',prompt);
+   add(group,'p','rg-text',prompt);
+   return new Promise(resolve=>{
+     const cancel=()=>finish();
+     function finish(choice){
+       job.signal.removeEventListener('abort',cancel);
+       if(choice!==undefined)session.onlineAI=choice;
+       const focused=group.contains(document.activeElement);
+       group.remove();wait.hidden=false;area.setAttribute('aria-busy','true');
+       if(focused&&live())send.focus({preventScroll:true});
+       resolve(choice===true);
+     }
+     for(const [label,value] of [[no,false],[yes,true]]){
+       const button=add(group,'button','rg-prompt',label);
+       button.type='button';button.setAttribute('aria-describedby','pixel-privacy');
+       button.onclick=()=>finish(value);
+     }
+     job.signal.addEventListener('abort',cancel,{once:true});
+     toEnd();group.querySelector('button').focus({preventScroll:true});
+   });
+ }
  function stopVoice(){
    if(recorder){const previous=recorder;recorder=null;previous.abort();}
    if(reader){const previous=reader;reader=null;previous();synth.cancel();}
@@ -282,6 +307,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice();},{signal});
  function clear(){
    current?.abort();current=null;stopVoice();
+   delete session.onlineAI;
    history.length=0;cached.clear();log.replaceChildren();suggest.replaceChildren();field.value='';
    welcome.hidden=false;scroll.scrollTop=0;message('');setBusy(false);
    if(!sheet.hidden)back();
@@ -505,9 +531,8 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  async function submit(value){
    const question=asText(value,questionLimit);
    if(!live()||current||!question)return;
-   // The visitor must have seen the disclosure when they pressed Send.
    // A newly enabled provider cannot take effect midway through a submission.
-   const disclosed=cloudDisclosed&&canCloud();
+   const onlineAtSend=canCloud();
    const blocked=restrictedQuestion(question)||privateDetail(question);
    message('');stopVoice();field.value='';
    const job=new AbortController(),alive=()=>live()&&current===job&&!job.signal.aborted;
@@ -548,11 +573,12 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
        return;
      }
      const direct=evidence.instant&&content.site.pixelInstant!==false;
-     const eligible=!direct&&!evidence.disabled&&!evidence.unmatched&&disclosed&&canCloud();
+     const eligible=!direct&&!evidence.disabled&&!evidence.unmatched&&onlineAtSend&&canCloud();
      const budget=content.site.pixelBudget!==false;
      const cachedKey=JSON.stringify([question,record.lang,evidence.context,priorSubject,pageSubject]);
      const hit=content.site.pixelCache!==false&&cached.get(cachedKey);
-     if(eligible&&(!budget||quietUntil<=Date.now()||hit?.until>Date.now()||!enabled(28))){
+     if(eligible&&(!budget||quietUntil<=Date.now()||hit?.until>Date.now()||!enabled(28))
+        &&await chooseOnline(area,record.lang,job)&&alive()&&canCloud()){
        try{
          wait.textContent=record.lang==='bn'?'Pixel লিখছে…':'Pixel is writing…';
          const response=hit?.until>Date.now()?hit.response:await cloudReply({question,priorSubject,pageSubject,projectIds:projectIds(),signal:job.signal,budget});
@@ -623,7 +649,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    $('#tool-title').textContent=enabled(1)?'Pixel':'Portfolio guide';
    $('.rg-name span').hidden=!enabled(1);
    $('.rg-welcome h3').innerHTML=enabled(1)?'Hi, I’m <em>Pixel.</em>':'Explore the portfolio';
-   prompts();updateNotice();
+   prompts();updateSubtitle();
    btn('mic').hidden=!enabled(8)||!Speech||preview;
    if(enabled(8)&&synth)synth.getVoices();
  }
