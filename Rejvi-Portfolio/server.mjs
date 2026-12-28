@@ -5,6 +5,7 @@ import {metadata,sitemap} from './publication.mjs';
 import {forReaders,available,editions} from './public/catalog.js';
 import {origins, clientAddress, reserve, getSession, verifySession, sessionCookie, SESSION_IDLE_MS, handleSecurity} from './security.mjs';
 import {upgrade} from './defaults.mjs';
+import {isDeepStrictEqual} from 'node:util';
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
@@ -15,6 +16,19 @@ import {validate,fail} from './validate.mjs';
 import {handleArticles} from './articles.mjs';
 const port=Number(process.env.PORT||3000), production=process.env.NODE_ENV==='production';
 const configuredOrigins=origins(port);
+// One coarse delivery result per public route and status per process. No IP,
+// query, identifier, message or other visitor data is retained here.
+const domainChecks=new Set();
+function confirmDomain(req,res,path){
+ if(!production||req.headers.host!=='srrejvi.com'||!['/','/app.js','/api/content','/api/guide','/api/articles'].includes(path))return;
+ if(req.method!==(path==='/api/guide'?'POST':'GET'))return;
+ res.once('finish',()=>{
+  const check=path+' '+res.statusCode;
+  if(!domainChecks.has(check)&&domainChecks.size<24){
+   domainChecks.add(check);console.info('Domain delivery srrejvi.com '+check);
+  }
+ });
+}
 const canonicalOrigin=configuredOrigins.has('https://srrejvi.com')?'https://srrejvi.com':[...configuredOrigins][0];
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const validEmail=x=>typeof x==='string'&&x.length<255&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
@@ -78,6 +92,7 @@ const server=http.createServer({
  try {
  if(!req.url.startsWith('/')||req.url.startsWith('//')||req.url.includes('\\'))fail(400,'Invalid request URL.');
  const path=new URL(req.url,'http://localhost').pathname;
+ confirmDomain(req,res,path);
  const mutation=!['GET','HEAD'].includes(req.method);
  const admin=path.startsWith('/api/admin/');
  const ip=clientAddress(req);
@@ -175,7 +190,16 @@ ${items.join('\n')}
  if(path==='/api/admin/content'&&req.method==='PUT'){
  const b=await readBody(req),old=db.prepare('SELECT json FROM content WHERE id=1').get().json;
  if(b?._revision!==digest(old))fail(409,'Website content changed in another session. Reload the editor before saving.');
- const c=validate(b,JSON.parse(old)),json=JSON.stringify(c);db.exec('BEGIN IMMEDIATE');try{db.prepare('INSERT INTO content_history(json,created) VALUES(?,?)').run(old,new Date().toISOString());db.prepare('UPDATE content SET json=? WHERE id=1').run(json);db.exec('DELETE FROM content_history WHERE id NOT IN (SELECT id FROM content_history ORDER BY id DESC LIMIT 20); COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return send(200,{ok:true,revision:digest(json)});
+ const stored=JSON.parse(old),validated=validate(b,stored);
+ // A style-only save must not rewrite optional fields in older records.
+ // Compare the complete submitted editor state, retain its revision guard,
+ // and persist only the validated setting against the original record.
+ const expected=getContent();
+ const switched=expected.site.uiStyle!==validated.site.uiStyle;
+ expected.site.uiStyle=validated.site.uiStyle;
+ const c=switched&&isDeepStrictEqual({...expected,_revision:b._revision},b)
+   ?{...stored,site:{...stored.site,uiStyle:validated.site.uiStyle}}:validated;
+ const json=JSON.stringify(c);db.exec('BEGIN IMMEDIATE');try{db.prepare('INSERT INTO content_history(json,created) VALUES(?,?)').run(old,new Date().toISOString());db.prepare('UPDATE content SET json=? WHERE id=1').run(json);db.exec('DELETE FROM content_history WHERE id NOT IN (SELECT id FROM content_history ORDER BY id DESC LIMIT 20); COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}return send(200,{ok:true,revision:digest(json)});
  }
  if(path==='/api/admin/history'&&req.method==='GET')return send(200,db.prepare('SELECT id,created FROM content_history ORDER BY id DESC').all());
  if(path==='/api/admin/analytics'&&req.method==='GET')return send(200,analyticsSummary());
@@ -257,7 +281,10 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  }
  if(selected==='index.html'){
  const c=getContent(),escape=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
- let html=await readFile(resolve(root,'public',selected),'utf8');const brandLogo=c.site.logo||'/brand/SR_Rejvi_logo.png',loaderLogo=c.site.loaderLogo||brandLogo,siteIcon=c.site.favicon||brandLogo||'/favicon.png';html=html.replace('<!--TITLE-->',escape(pageTitle?pageTitle+' — '+c.profile.name:c.site.title.includes(c.profile.name)?c.site.title:c.profile.name+' — '+c.site.title)).replace('<!--DESCRIPTION-->',escape(description||c.site.description)).replace('<!--LOADER_LOGO-->',escape(loaderLogo)).replace('<!--FAVICON-->',escape(siteIcon));
+ let html=await readFile(resolve(root,'public',selected),'utf8');const brandLogo=c.site.logo||'/brand/SR_Rejvi_logo.png',loaderLogo=c.site.loaderLogo||brandLogo,siteIcon=c.site.favicon||brandLogo||'/favicon.png';
+ const palette=['cloud','midnight','ink','warm','glass'].includes(c.site.theme)?c.site.theme:'cloud';
+ html=html.replace('<html lang="en">','<html lang="en" data-theme="'+palette+'" data-ui-style="'+(c.site.uiStyle==='neumorphism'?'neumorphism':'classic')+'">');
+ html=html.replace('<!--TITLE-->',escape(pageTitle?pageTitle+' — '+c.profile.name:c.site.title.includes(c.profile.name)?c.site.title:c.profile.name+' — '+c.site.title)).replace('<!--DESCRIPTION-->',escape(description||c.site.description)).replace('<!--LOADER_LOGO-->',escape(loaderLogo)).replace('<!--FAVICON-->',escape(siteIcon));
  const preview=new URL(req.url,'http://localhost').searchParams.has('studio-preview');
  if(!preview&&res.statusCode===200&&!c.site.maintenance&&c.site.assistantEnabled&&c.site.guideMaster&&c.site.guide08)
    res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=(), payment=()');

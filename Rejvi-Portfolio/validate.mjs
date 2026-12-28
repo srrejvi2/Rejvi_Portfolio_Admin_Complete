@@ -13,6 +13,9 @@ for(const f of Object.keys(profileFields))c.profile[f]=valField(f,data.profile[f
 if(!c.profile.name||!c.profile.headline)fail(400,'Profile name and headline are required.');if(c.profile.email&&!email(c.profile.email))fail(400,'Invalid public email.');
 for(const [k,v] of Object.entries(defaults.site)){if(Array.isArray(v))continue;c.site[k]=typeof v==='boolean'?data.site[k]===true:valField(k,data.site[k]??v);}
 // Older editor tabs and snapshots may omit controls added in later releases.
+const uiStyle=Object.hasOwn(data.site,'uiStyle')?data.site.uiStyle:previous.site?.uiStyle??defaults.site.uiStyle;
+if(!['classic','neumorphism'].includes(uiStyle))fail(400,'Choose a supported interface style.');
+c.site.uiStyle=uiStyle;
 for(const [key,initial] of Object.entries({...toolDefaults,...guideFlags})){
  if(!Object.hasOwn(data.site,key))c.site[key]=previous.site?.[key]??initial;
  else if(typeof data.site[key]!=='boolean')fail(400,'Use a switch to set the tool visibility.');
