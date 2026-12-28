@@ -270,7 +270,11 @@ async function persist(data){
    // A previous instance may have finished a write during deployment.
    // Discard this draft and revalidate both identity and revision on retry.
    await loadSnapshot(fresh);
-   throw new StorageFailure('state changed externally; snapshot reloaded',{status:409});
+   const conflict=new StorageFailure('state changed externally; snapshot reloaded',{status:409});
+   // This specific draft never reached storage. Only a read-only guide
+   // request may re-plan its response and reserve its allowance again.
+   conflict.snapshotReloaded=true;
+   throw conflict;
   }
   recheck=false;
  }
