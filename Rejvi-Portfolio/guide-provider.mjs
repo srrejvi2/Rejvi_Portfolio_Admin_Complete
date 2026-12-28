@@ -2,10 +2,10 @@
 import {fail} from './validate.mjs';
 import {getGitHub} from './github.mjs';
 const currentDay=()=>new Date().toISOString().slice(0,10);
-const account=()=>process.env.CLOUDFLARE_ACCOUNT_ID;
-const apiToken=()=>process.env.CLOUDFLARE_AI_TOKEN;
+const account=()=>process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+const apiToken=()=>process.env.CLOUDFLARE_AI_TOKEN?.trim();
 export const cloudReady=()=>process.env.CLOUDFLARE_WORKERS_FREE==='true'&&
- /^[0-9a-f]{32}$/i.test(account()||'')&&Boolean(apiToken()?.trim());
+ /^[0-9a-f]{32}$/i.test(account()||'')&&/^\S+$/.test(apiToken()||'');
 
 export function guideInfo(site,db){
  const day=currentDay();
@@ -59,11 +59,21 @@ export async function cloudAnswer({content,body,ip,throttle,db,limit,withStorage
     method:'POST',redirect:'error',headers:{Authorization:'Bearer '+apiToken(),'Content-Type':'application/json'},
     signal:signal?AbortSignal.any([abort,signal]):abort,body:JSON.stringify({messages,temperature:0.15,max_tokens:320,stream:false})
    });
-   if(!r.ok)wait();
+   if(!r.ok){
+    // Never log credentials, questions, provider error text or request URLs.
+    console.warn('Workers AI HTTP status',r.status);
+    wait();
+   }
    const json=await r.json();
    const output=json?.result?.choices?.[0]?.message?.content??json?.result?.response;
-   if(typeof output!=='string'||!output.trim()||json.success===false)wait();
+   if(typeof output!=='string'||!output.trim()||json.success===false){
+    console.warn('Workers AI missing answer');
+    wait();
+   }
    return {answer:output.trim().slice(0,3800)};
-  }catch{wait();}
+  }catch(e){
+   if(!signal?.aborted&&e?.status!==503)console.warn('Workers AI request failed',e?.name==='TimeoutError'?'timeout':'unavailable');
+   wait();
+  }
  }finally{active--;}
 }
