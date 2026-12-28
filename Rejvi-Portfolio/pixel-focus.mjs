@@ -4,8 +4,15 @@ import {available} from './public/catalog.js';
 
 const normalize=value=>String(value??'').normalize('NFKC').toLowerCase()
   .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'');
-const words=value=>normalize(value).match(/[\p{L}\p{M}\p{N}+#]+/gu)||[];
-const ignore=new Set(words('the and all also for not how has been can any ask wanted there here may but into you him its them was some about above below more what why explain tell will have were should does provide which where when Rejvi Samiur Rahaman today describe project projects portfolio work please details detailed help only your this these that their them doing would could other জানাও রেজভী রেজভির কি কী সম্পর্কে বিস্তারিত বিষয় অনেক প্রজেক্ট প্রজেক্টের আছে তার আমি আমার তুমি আমাকে কাজ করে একটু এটা এটি এবং বলো portfolio ta korte kibhabe ache eita koro bolo'));
+// Match complete Bengali names, including the previous spelling and common
+// grammatical endings. ASCII word boundaries do not work on Bengali script.
+const bengaliOwner=/(?<![\p{L}\p{M}\p{N}])(?:সাম[িী](?:উ|য়ু)র(?:[ \t]*রা?হা?মান)?(?:[ \t]*র[েি]জভ[িী])?|রা?হা?মান|র[েি]জভ[িী])(ে?র|কে|দের)?(ও|ই)?(?![\p{L}\p{M}\p{N}])/gu;
+const words=value=>normalize(value).replace(bengaliOwner,' ').match(/[\p{L}\p{M}\p{N}+#]+/gu)||[];
+const ignore=new Set(words('the and all also for not how has been can any ask wanted there here may but into you him its them was some about above below more what why explain tell will have were should does provide which where when Rejvi Samiur Rahaman Rahman today describe project projects portfolio work please details detailed help only your this these that their them doing would could other জানাও কি কী সম্পর্কে বিস্তারিত বিষয় অনেক প্রজেক্ট প্রজেক্টের আছে তার আমি আমার তুমি আমাকে কাজ করে একটু এটা এটি এবং বলো portfolio ta korte kibhabe ache eita koro bolo'));
+export function maskOwnerNames(text){
+ return text.replace(/\b(?:Samiur|Raha?man|Rejvi|srrejvi2?)\b/gi,'the developer')
+   .replace(bengaliOwner,(_,suffix,extra)=>'ডেভেলপার'+(suffix==='র'?'ের':suffix||'')+(extra||''));
+}
 const compact=value=>[...new Set(words(value).filter(w=>w.length>2&&!ignore.has(w)))];
 const rows=value=>Array.isArray(value)?value.filter(x=>x&&x.visible!==false&&x.enabled!==false&&x.private!==true&&x.published!==false&&!['private','draft','hidden','scheduled'].includes(x.status)):[];
 // Map natural questions to a small fixed vocabulary. These instructions never
@@ -141,7 +148,7 @@ export function focusFor(question,context,style){
 export function searchPublished({content:c,question,articles,enabled,lang,restricted}){
  if(!enabled(4)||!enabled(25))return null;
  const q=normalize(question),items=[];
- if(!/\b(?:samiur|rejvi|portfolio|internships?|studies|projects?|articles?|research|papers?|skills?|website|lab|work|developer|role|student|services?|expertise|roadmap|technolog\w*|experiences?|career|freelanc\w*|university|software|apps?|websites?)\b|ওয়েব|ওয়েব|ল্যাব|কাজ|পোর্টফোলিও|প্রজেক্ট|সামিউর|রেজভ|রিসার্চ|গবেষণা|লেখা|দক্ষতা|পড়াশোনা|প্রকল্প|শিক্ষা|আর্টিকেল/.test(q))return null;
+ if(!/\b(?:samiur|rejvi|portfolio|internships?|studies|projects?|articles?|research|papers?|skills?|website|lab|work|developer|role|student|services?|expertise|roadmap|technolog\w*|experiences?|career|freelanc\w*|university|software|apps?|websites?)\b|ওয়েব|ওয়েব|ল্যাব|কাজ|পোর্টফোলিও|প্রজেক্ট|সাম[িী](?:উ|য়ু)র|র[েি]জভ[িী]|রিসার্চ|গবেষণা|লেখা|দক্ষতা|পড়াশোনা|প্রকল্প|শিক্ষা|আর্টিকেল/.test(q))return null;
  const wanted=new Set(compact(q));
  const add=(title,fields,link,subject,boost=0)=>{
   if(!title||!link||restricted(title)||title.length>220)return;

@@ -1,6 +1,6 @@
 // Pixel is a read-only editor of published excerpts. It has no actions or admin session.
-import {focusFor,searchPublished,orderFacts,selectedFacets,publicDetails} from './pixel-focus.mjs';
-import {forReaders,available} from './public/catalog.js';
+import {focusFor,searchPublished,orderFacts,selectedFacets,publicDetails,maskOwnerNames} from './pixel-focus.mjs';
+import {forReaders,available,ownerText} from './public/catalog.js';
 import {isIP} from 'node:net';
 import {Reader} from 'mmdb-lib';
 import {readFileSync} from 'node:fs';
@@ -87,12 +87,13 @@ const cache=new Map();
 function textForProvider(record,profile,restricted){
  // The planner returns material from public fields only, never arbitrary browser-supplied context.
  let text=record.context.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'')
-   .split('\n').filter(s=>!sensitive(s)&&!restricted(s)).join('\n').trim().slice(0,7300);
+   .split('\n').filter(s=>!sensitive(s)&&!restricted(s)).join('\n').trim();
  if(!text)return '';
  for(const value of [profile?.name,profile?.email,profile?.phone,profile?.location,profile?.address]){
    if(typeof value==='string'&&value.trim().length>=3)text=text.replaceAll(value.trim(),'the portfolio owner');
  }
- return text.replace(/\b(?:Samiur|Rahaman|Rejvi|srrejvi2?)\b/gi,'the developer').replace(/রেজভী(?:র)?|রেজভি(?:র)?/gu,'ডেভেলপার');
+ // Redact before truncation so a name cannot straddle the context limit.
+ return maskOwnerNames(text).slice(0,7300);
 }
 function cacheAnswer(key,answer){
  if(cache.size>=64)cache.delete(cache.keys().next().value);
@@ -164,7 +165,12 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
   const language=({en:'English',bn:'Bengali',ms:'Malay',hi:'Hindi'})[result.lang]||'English';
   const focus=focusFor(question,evidence,site.guideStyle);
   const facets=selectedFacets(question,evidence);
-  const reply=answer=>planned.unmatched?{answer,title:result.title,links:result.links,subject:result.subject}:{answer};
+  // Apply the local spelling only after screening the answer. Never put the
+  // owner's identity in model instructions or change source destinations.
+  const display=text=>ownerText(text,result.lang);
+  const reply=answer=>planned.unmatched
+    ?{answer:display(answer),title:display(result.title),links:result.links.map(x=>({...x,title:display(x.title)})),subject:result.subject}
+    :{answer:display(answer)};
   const system='You are Pixel, a professional portfolio assistant. Answer about the portfolio in '+language+'. '+focus.depth+' '+focus.style+
     ' Speak as a guide, never as the site owner. Use third person for the developer and second person for visitors. Rewrite first-person source text. Never use I, my, we, our, আমি, আমার, আমরা or আমাদের.'+
     (overview?' Give a practical tour of the available visitor features. Start with interactive features and say where to find them. Skip biography, job pitches, and development technologies.':

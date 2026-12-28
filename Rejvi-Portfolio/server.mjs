@@ -3,7 +3,7 @@ import {getGitHub} from './github.mjs';
 import {eligible,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
 import {throttle} from './security.mjs';
 import {metadata,sitemap} from './publication.mjs';
-import {forReaders,available,editions} from './public/catalog.js';
+import {forReaders,available,editions,ownerLabel,ownerText} from './public/catalog.js';
 import {origins, clientAddress, reserve, getSession, verifySession, sessionCookie, SESSION_IDLE_MS, handleSecurity} from './security.mjs';
 import {upgrade} from './defaults.mjs';
 import {isDeepStrictEqual} from 'node:util';
@@ -36,6 +36,8 @@ const validEmail=x=>typeof x==='string'&&x.length<255&&/^[^\s@]+@[^\s@]+\.[^\s@]
 const translationLanguages=new Set(['bn','en','ms','hi','ur','ar','es','fr','de','it','pt','zh-CN','ja','ko','ru','tr','id','th','vi','ta','te','ne','si','fa','nl','pl','uk']);
 const translationCache=new Map();
 async function translateText(text,lang,signal){
+ const label=ownerLabel(text,lang);
+ if(label!==undefined)return label;
  const key=lang+'\0'+text;if(translationCache.has(key))return translationCache.get(key);
  const query=new URLSearchParams({client:'gtx',sl:'en',tl:lang,dt:'t',q:text});
  let translated='';
@@ -43,6 +45,7 @@ async function translateText(text,lang,signal){
  catch{}
  if(!translated&&!signal.aborted){try{const q=new URLSearchParams({q:text,langpair:`en|${lang}`});const r=await fetch('https://api.mymemory.translated.net/get?'+q,{signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])});if(r.ok){const j=await r.json();translated=String(j?.responseData?.translatedText||'');}}catch{}}
  if(!translated)throw Error('Translation service is temporarily unavailable. Please try again shortly.');
+ if(lang==='bn'&&ownerText(text,lang)!==text)translated=ownerText(translated,lang);
  translationCache.set(key,translated);if(translationCache.size>500)translationCache.delete(translationCache.keys().next().value);return translated;
 }
 async function translateMany(texts,lang){
