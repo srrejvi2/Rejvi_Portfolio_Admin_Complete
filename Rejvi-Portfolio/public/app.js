@@ -1404,23 +1404,50 @@ function beginIntro(){
  if(reduced.matches || localStorage.getItem('rejvi-motion')==='off')document.documentElement.dataset.motion='false';
  const timers=new Set();
  const after=(ms,fn)=>timers.add(setTimeout(fn,ms));
- let resolve,done=false,rendered=false,readable=false,logoReady=false;
+ const track=screen.querySelector('.intro-rule');
+ let resolve,done=false,rendered=false,logoReady=false,progressFrame;
  const closed=new Promise(done=>{resolve=done;});
  const close=()=>{
    if(done)return;
    done=true;
+   cancelAnimationFrame(progressFrame);
    for(const handle of timers)clearTimeout(handle);
    if(screen.open)screen.close?.();
    screen.remove();
    releaseIntro=null;
    resolve();
  };
- const finish=()=>{
-   if(done||!rendered||!readable)return;
-   if(reduced.matches||document.documentElement.dataset.motion==='false'){close();return;}
-   screen.classList.add('ready');
-   after(180,()=>screen.classList.add('leaving'));
-   after(400,close);
+ // Share one position between the line and marker. The page's Pause motion
+ // switch disables decorative transitions, but the loading status still advances.
+ const startProgress=()=>{
+   const start=performance.now();
+   let finishAt,from=0,last=-1;
+   const tick=now=>{
+     if(done)return;
+     const elapsed=Math.max(0,now-start);
+     const reading=1400;
+     // Keep some space for completion while the page is still being prepared.
+     let part=elapsed<reading ? .84*elapsed/reading :
+       .84+.13*Math.min(1,(elapsed-reading)/7100);
+     if(rendered&&elapsed>=reading){
+       if(finishAt===undefined){finishAt=now;from=part;}
+       part=from+(1-from)*Math.min(1,(now-finishAt)/180);
+     }
+     // Show separate checkpoints instead of continuous motion when requested by the OS.
+     const value=reduced.matches?Math.floor(part*4)/4:part;
+     if(value>last){
+       track?.style.setProperty('--intro-progress',String(value));
+       last=value;
+     }
+     if(value<1){progressFrame=requestAnimationFrame(tick);return;}
+     screen.classList.add('ready');
+     if(reduced.matches||document.documentElement.dataset.motion==='false')after(160,close);
+     else{
+       after(120,()=>screen.classList.add('leaving'));
+       after(330,close);
+     }
+   };
+   progressFrame=requestAnimationFrame(tick);
  };
  // A cached reload can finish before the first paint. Start the reading time only
  // after the logo (or its fallback) and caption have had a frame on screen.
@@ -1435,7 +1462,7 @@ function beginIntro(){
    requestAnimationFrame(()=>requestAnimationFrame(()=>{
      if(done)return;
      screen.classList.add('started');
-     after(1400,()=>{readable=true;finish();});
+     startProgress();
    }));
  };
  // Keep skip and the safety deadline independent of image and API requests.
@@ -1443,7 +1470,7 @@ function beginIntro(){
  screen.addEventListener('cancel',e=>{e.preventDefault();close();});
  button.addEventListener('click',close);
  if(screen.showModal)screen.showModal();else screen.setAttribute('open','');
- releaseIntro=()=>{rendered=true;finish();return closed;};
+ releaseIntro=()=>{rendered=true;return closed;};
  after(1400,()=>showMark(false));
  if(!logo||logo.complete)showMark(Boolean(logo?.naturalWidth));
  else{
