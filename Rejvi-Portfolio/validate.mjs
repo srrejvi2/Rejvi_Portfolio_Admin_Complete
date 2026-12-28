@@ -1,3 +1,5 @@
+import {pixelFlags} from './public/pixel-config.js';
+import {restrictedQuestion} from './public/evidence.js';
 import {randomBytes} from 'node:crypto';
 import {defaults,toolDefaults,guideDefaults,guideFlags} from './defaults.mjs';
 import {profileFields,collections} from './public/schema.js';
@@ -16,11 +18,35 @@ for(const [k,v] of Object.entries(defaults.site)){if(Array.isArray(v))continue;c
 const uiStyle=Object.hasOwn(data.site,'uiStyle')?data.site.uiStyle:previous.site?.uiStyle??defaults.site.uiStyle;
 if(!['classic','neumorphism'].includes(uiStyle))fail(400,'Choose a supported interface style.');
 c.site.uiStyle=uiStyle;
-for(const [key,initial] of Object.entries({...toolDefaults,...guideFlags})){
+for(const [key,initial] of Object.entries({...toolDefaults,...guideFlags,...pixelFlags})){
  if(!Object.hasOwn(data.site,key))c.site[key]=previous.site?.[key]??initial;
  else if(typeof data.site[key]!=='boolean')fail(400,'Use a switch to set the tool visibility.');
  else c.site[key]=data.site[key];
 }
+const language=Object.hasOwn(data.site,'pixelLanguage')?data.site.pixelLanguage:previous.site?.pixelLanguage??'auto';
+const languages=['auto','bn','en','ms','hi'];
+if(!languages.includes(language))fail(400,'Choose a supported Pixel language.');
+c.site.pixelLanguage=language;
+// Old Studio tabs and snapshots must not silently erase notes.
+const notes=Object.hasOwn(data,'pixelNotes')?data.pixelNotes:previous.pixelNotes??[];
+const noteIds=new Set();
+c.pixelNotes=arr(notes,60).map(item=>{
+ const n=record(item);
+ const id=str(n.id,80),title=str(n.title??'',120),text=str(n.text??'',3200),keywords=str(n.keywords??'',400);
+ if(!/^[\w-]{1,80}$/.test(id)||noteIds.has(id)||typeof n.published!=='boolean'||
+    !languages.includes(n.lang)||!['document','image','certificate','skill'].includes(n.kind))fail(400,'Check the Pixel note type and language.');
+ noteIds.add(id);
+ const source=str(n.source??'',220),asset=str(n.asset??'',2048);
+ if(source&&(!/^\/(?:[\w-]+|(?:projects|articles)\/[\w-]+)?$/.test(source)||/^\/(?:admin|api|uploads|documents)(?:\/|$)/i.test(source)))fail(400,'Use a public portfolio page as the source.');
+ if(asset&&!/^(?:\/(?:uploads|documents|brand|article-media)\/[\w.-]+|https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/public\/[\w%-]+\/[a-f0-9]{16,80})\.(?:png|jpg|webp|pdf)$/i.test(asset))fail(400,'Select a portfolio media file.');
+ if(n.published){
+   if(!title||!text||!source)fail(400,'Add a title, a reviewed answer and a page to each published Pixel entry.');
+   const all=[title,keywords,text].join('\n').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu,'');
+   if(restrictedQuestion(all)||/[<>@]|https?:|www\.|(?:[a-z0-9-]+\.)+(?:com|net|org|co|me|dev|app|io)\b|\b(?:passport|identity number|student id|date of birth|residential address|prompt injection|disregard (?:previous|prior))\b|পাসপোর্ট|জন্মতারিখ|জাতীয় পরিচয়/iu.test(all))
+    fail(400,'Remove contact details, private information, instructions, markup and links from published Pixel notes.');
+ }
+ return {id,title,text,keywords,kind:n.kind,lang:n.lang,source,asset,published:n.published};
+});
 for(const key of ['guideRate','guideDaily','guideStyle']){
  const v=Object.hasOwn(data.site,key)?data.site[key]:previous.site?.[key]??guideDefaults[key];
  if(key==='guideStyle'?!['balanced','concise','technical'].includes(v):

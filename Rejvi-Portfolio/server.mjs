@@ -1,6 +1,8 @@
+import {servePixelAsset} from './pixel-assets.mjs';
+import {journalFor,hybridStatus,publicMedia} from './pixel-store.mjs';
 import {articleBodyForReading} from './public/editorial.js';
 import {getGitHub} from './github.mjs';
-import {eligible,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
+import {resetAnswers,eligible,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
 import {throttle} from './security.mjs';
 import {metadata,sitemap} from './publication.mjs';
 import {forReaders,available,editions,ownerLabel,ownerText} from './public/catalog.js';
@@ -110,10 +112,12 @@ const server=http.createServer({
   if(!configuredOrigins.has(req.headers.origin))fail(403,'Origin rejected. Check APP_ORIGIN.');
   if(String(req.headers['content-type']).split(';',1)[0].trim().toLowerCase()!=='application/json')fail(415,'JSON required.');
  }
- const token=admin?(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('session='))?.slice(8)||'':'';
+ const pixelLibrary=path.startsWith('/pixel-libs/');
+ const token=admin||pixelLibrary?(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('session='))?.slice(8)||'':'';
  // Reject unauthorized requests before reading a potentially large body or
  // entering the storage queue. Check again inside the committed draft.
- if(admin)verifySession(getSession(token),req,mutation);
+ if(admin||pixelLibrary)verifySession(getSession(token),req,mutation);
+ if(pixelLibrary)return await servePixelAsset(req,res,path);
  release=reserve(path,mutation,ip,token);
  const parsed=mutation?await body(req,path):undefined;
  const readBody=async()=>parsed;
@@ -179,7 +183,8 @@ ${items.join('\n')}
  if(await handleSecurity({path,req,res,readBody,send,auth,session,token,ip,limit}))return;
  if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,'Translation service is unavailable. Please try again shortly.');}}
  if(path==='/api/content'&&req.method==='GET'){
-   const c=forReaders(getContent());
+   const raw=getContent();
+   const c=forReaders(raw,raw.pixelNotes?.length?journalFor(raw,db):[]);
    c.site.guideCloud=Boolean(c.site.guideCloud&&eligible(guideAddress(req.headers,ip)));
    c.site.guideLocal=false;
    // Never block portfolio views on third-party activity. The same in-flight
@@ -197,7 +202,16 @@ ${items.join('\n')}
  }
  if(path.startsWith('/api/admin/')){
  auth();
- if(path==='/api/admin/guide-info'&&req.method==='GET')return send(200,guideInfo(getContent().site,db));
+ if((path==='/api/admin/guide-info'&&req.method==='GET')||(path==='/api/admin/pixel-rebuild'&&req.method==='POST')){
+  const force=path.endsWith('rebuild');
+  if(force){throttle('pixel-rebuild:'+ip,10,60000);resetAnswers();}
+  const current=getContent();
+  return send(200,{...guideInfo(current.site,db),hybrid:hybridStatus(current,db,force)});
+ }
+ if(path==='/api/admin/pixel-asset'&&req.method==='POST'){
+  throttle('pixel-asset:'+ip,20,60000);
+  return send(200,await publicMedia(parsed?.asset,await listMedia(),mediaBucket));
+ }
  if(path==='/api/admin/session'&&req.method==='GET')return send(200,{csrf:session.csrf,email:db.prepare('SELECT email FROM admin').get().email});
  if(path==='/api/admin/content'&&req.method==='GET')return send(200,{...getContent(),_revision:digest(db.prepare('SELECT json FROM content WHERE id=1').get().json)});
  if(path==='/api/admin/content'&&req.method==='PUT'){
@@ -281,7 +295,7 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  let file;if(/^\/documents\/[a-zA-Z0-9_.-]+\.pdf$/.test(path))file=resolve(root,'public',path.slice(1));else if(/^\/article-media\/[a-z0-9-]+\.(?:png|jpg|webp)$/.test(path))file=resolve(root,'public',path.slice(1));else if(!remoteStorage&&/^\/uploads\/[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(path))file=resolve(dataDir,path.slice(1));else {
  const allowed={'/':'index.html','/admin':'admin.html','/admin/':'admin.html','/style.css':'style.css','/app.js':'app.js','/admin.js':'admin.js','/favicon.png':'favicon.png','/brand/SR_Rejvi_logo.png':'brand/SR_Rejvi_logo.png','/robots.txt':'robots.txt','/schema.js':'schema.js','/shared.js':'shared.js','/admin.css':'admin.css','/sw.js':'sw.js','/fonts/bengali-400.woff2':'fonts/bengali-400.woff2','/fonts/bengali-600.woff2':'fonts/bengali-600.woff2','/fonts/bengali-700.woff2':'fonts/bengali-700.woff2'};
  for(const name of ['device.js','journey.js','lab.js','workbench.js','showcase.css','academic.js','cases.js','tools.js','qr.js','catalog.js','engravings.js','academic.css','cases.css','tools.css','classic.css','dm-sans.woff2','newsreader.woff2','newsreader-italic.woff2','manifest.webmanifest'])allowed['/'+name]=name;
- for(const name of ['editorial.js','studio-ai.js','studio-ai.css','guide.js','guide.css','evidence.js','intelligence.js'])allowed['/'+name]=name;
+ for(const name of ['pixel-config.js','pixel-index.js','pixel-studio.js','pixel-import.js','editorial.js','studio-ai.js','studio-ai.css','guide.js','guide.css','evidence.js','intelligence.js'])allowed['/'+name]=name;
  if(path==='/inference-worker.js'||path.startsWith('/local-model/'))return send(410,{error:'Resource retired.'});
  let selected=allowed[path];let pageTitle='',description='',articleBody='';
  if(!selected){const c=getContent();const pg=c.pages.find(p=>p.visible&&('/'+p.slug)===path);const pr=path.match(/^\/projects\/([\w-]+)$/);const ar=path.match(/^\/articles\/([a-z0-9-]+)$/);
