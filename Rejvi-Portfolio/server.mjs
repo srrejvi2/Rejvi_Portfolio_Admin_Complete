@@ -7,7 +7,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {randomBytes,createHash} from 'node:crypto';
-import {db,root,dataDir,getContent,withStorageRequest,flushState,listMedia,saveMedia,removeMedia,remoteStorage,addSubscriber,removeSubscriber,listSubscribers} from './db.mjs';
+import {db,root,dataDir,getContent,withStorageRequest,flushState,listMedia,saveMedia,removeMedia,mediaBucket,remoteStorage,addSubscriber,removeSubscriber,listSubscribers} from './db.mjs';
 import {analyticsSummary,flushMetrics,handleMetrics} from './metrics.mjs';
 import {validate,fail} from './validate.mjs';
 import {handleArticles} from './articles.mjs';
@@ -113,6 +113,28 @@ const server=http.createServer({
    if(!getContent().site.githubEnabled)fail(404,'GitHub is disabled.');
    return send(200,await getGitHub());
  }
+ if(path==='/feed.xml'&&!mutation){
+   const c=getContent(),journal=c.pages.find(p=>p.id==='articles'&&p.visible);
+   if(!journal||c.site.maintenance)fail(404,'The article feed is unavailable.');
+   const xml=value=>String(value??'').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,'')
+     .replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
+   const rows=db.prepare("SELECT id,slug,title,excerpt,category,tags,cover,created,updated,published_at,comments FROM articles WHERE status='published' ORDER BY published_at DESC,id DESC").all();
+   const items=rows.slice(0,50).map(row=>{
+     const link=xml(canonicalOrigin+'/articles/'+encodeURIComponent(row.slug));
+     const date=new Date(row.published_at);
+     return `<item><title>${xml(row.title)}</title><link>${link}</link><guid isPermaLink="false">${xml(canonicalOrigin)}/articles/id/${xml(row.id)}</guid><description>${xml(row.excerpt)}</description>${Number.isFinite(date.getTime())?`<pubDate>${date.toUTCString()}</pubDate>`:''}</item>`;
+   });
+   const feed=`<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+<title>${xml(c.profile.name)} · ${xml(journal.label)}</title>
+<link>${xml(canonicalOrigin+'/'+journal.slug)}</link>
+<atom:link href="${xml(canonicalOrigin)}/feed.xml" rel="self" type="application/rss+xml"/>
+<description>${xml(journal.subtitle||'New articles from '+c.profile.name)}</description>
+${items.join('\n')}
+</channel></rss>`;
+   res.writeHead(200,{'Content-Type':'application/rss+xml; charset=utf-8','Cache-Control':'no-cache'});
+   return res.end(req.method==='HEAD'?undefined:feed);
+ }
  if((path==='/sitemap.xml'||path==='/robots.txt')&&!mutation){
    const value=path==='/robots.txt'?'User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: '+canonicalOrigin+'/sitemap.xml\n':sitemap(forReaders(getContent()),db,canonicalOrigin);
    res.writeHead(200,{'Content-Type':path==='/robots.txt'?'text/plain':'application/xml; charset=utf-8'});
@@ -169,7 +191,25 @@ const server=http.createServer({
  if(!['GET','HEAD'].includes(req.method))fail(405,'Method not allowed.');
  if(path==='/theme.css'){
   const c=getContent().site;
-  const colors={blue:['#315bff','#edf2ff','#172652'],violet:['#7244da','#f3efff','#2b1c4d'],teal:['#007f77','#e9f9f5','#103c3a'],rose:['#bb3568','#fff0f5','#4a1b30'],orange:['#aa4c13','#fff3e9','#462817']};const [accent,lightTint,darkTint]=colors[c.accent]||colors.blue;
+  const params=new URL(req.url,'http://localhost').searchParams;
+  const preview=params.get('studio-preview')==='1';
+  // Accept palette identifiers only. Never render query strings as CSS.
+  const choice=(key,options,fallback)=>{
+   const requested=preview&&params.get(key);
+   if(requested&&Object.hasOwn(options,requested))return options[requested];
+   return Object.hasOwn(options,c[key])?options[c[key]]:options[fallback];
+  };
+  // The classic default keeps its own graphite/silver styling. Custom accents
+  // use lighter foregrounds on black in both Midnight and visitor dark mode.
+  const colors={
+   blue:['#315bff','#edf2ff','#172652'],
+   violet:['#7244da','#f3efff','#2b1c4d','#c3a8ff'],
+   teal:['#007f77','#e9f9f5','#103c3a','#6edbd1'],
+   rose:['#bb3568','#fff0f5','#4a1b30','#ffa7ca'],
+   orange:['#aa4c13','#fff3e9','#462817','#ffb483']
+  };
+  const [accent,lightTint,darkTint,darkAccent]=choice('accent',colors,'blue');
+  const customDark=darkAccent?`html:root[data-visitor-theme=dark][data-accent],html[data-theme=midnight][data-accent]:not([data-visitor-theme]){--accent:${darkAccent};--tint:${darkTint}}`:'';
   const fonts={
    sans:{heading:'Inter,"Segoe UI",Arial,sans-serif',body:'Inter,"Segoe UI",Arial,sans-serif'},
    editorial:{heading:'Georgia,"Times New Roman",serif',body:'"Segoe UI",Arial,sans-serif'},
@@ -177,19 +217,19 @@ const server=http.createServer({
    humanist:{heading:'"Trebuchet MS","Segoe UI",Arial,sans-serif',body:'"Segoe UI",Aptos,Arial,sans-serif'},
    rounded:{heading:'"Arial Rounded MT Bold","Trebuchet MS","Segoe UI",sans-serif',body:'"Trebuchet MS","Segoe UI",Arial,sans-serif'},
    classic:{heading:'Palatino,"Palatino Linotype",Georgia,serif',body:'Georgia,"Times New Roman",serif'}
-  };const f=fonts[c.font]||fonts.sans;
+  };const f=choice('font',fonts,'sans');
   const themes={
    cloud:{bg:'#ffffff',ink:'#182034',muted:'#667086',line:'#e5e9f0',soft:'#f7f9fc',surface:'#ffffff',header:'#fffffff5',shadow:'0 18px 60px #2134540b',scheme:'light'},
    midnight:{bg:'#0b1220',ink:'#f5f7fb',muted:'#aab5c7',line:'#263349',soft:'#101a2c',surface:'#142036',header:'#0b1220ee',shadow:'0 18px 60px #00000038',scheme:'dark'},
    warm:{bg:'#fffaf2',ink:'#2d251e',muted:'#78695b',line:'#eadfce',soft:'#fbf3e7',surface:'#fffdf9',header:'#fffaf2f2',shadow:'0 18px 60px #6b4b2412',scheme:'light'},
    glass:{bg:'#f3f7ff',ink:'#14203a',muted:'#65728b',line:'#dce4f3',soft:'#eaf1ff',surface:'#ffffffcc',header:'#f7faffcc',shadow:'0 22px 70px #315bff16',scheme:'light'},
    ink:{bg:'#f7f7f5',ink:'#111111',muted:'#676767',line:'#dcdcd7',soft:'#eeeeea',surface:'#ffffff',header:'#f7f7f5f2',shadow:'0 18px 50px #00000010',scheme:'light'}
-  };const t=themes[c.theme]||themes.cloud;const radius=c.corners==='square'?'4px':'20px',tint=t.scheme==='dark'?darkTint:lightTint,logoBackdrop=t.scheme==='dark'?'#ffffff':'transparent',logoPad=t.scheme==='dark'?'5px':'0px';
+  };const t=choice('theme',themes,'cloud');const radius=choice('corners',{square:'4px',soft:'20px'},'soft'),tint=t.scheme==='dark'?darkTint:lightTint,logoBackdrop=t.scheme==='dark'?'#ffffff':'transparent',logoPad=t.scheme==='dark'?'5px':'0px';
   const css=`:root{color-scheme:${t.scheme};--accent:${accent};--tint:${tint};--radius:${radius};--heading:${f.heading};--body:${f.body};--bg:${t.bg};--ink:${t.ink};--muted:${t.muted};--line:${t.line};--soft:${t.soft};--surface:${t.surface};--header-bg:${t.header};--shadow:${t.shadow};--logo-backdrop:${logoBackdrop};--logo-pad:${logoPad}}
 body{background:var(--bg);color:var(--ink)}#header{background:var(--header-bg)}.button,.secondary,.developer-card,.service-card,.article-card,.contact-form,.info-card,.panel,.media-item,.media-choice,.login-card,.icon-button,.format-tools button,.stat,.article-row,.welcome-panel,.chip,.quote-card,.reading-protection-note,.visitor-panel,.visitor-panel button,.visitor-panel a{background:var(--surface);color:var(--ink)}.soft-section,#footer{background:var(--soft);border-color:var(--line)}.cta-panel,.now-card,.service-icon,.pdf-icon{background:var(--tint);color:var(--ink)}.cta-panel h1,.cta-panel h2,.cta-panel h3,.cta-panel h4{color:var(--ink)}.cta-panel p{color:var(--muted)}.tags span{color:var(--muted)}.developer-card pre,.code-top{background:color-mix(in srgb,var(--surface) 94%,var(--soft));color:var(--muted)}.portrait-caption{background:color-mix(in srgb,var(--surface) 92%,transparent)}.article-card,.service-card,.skill-card,.quote-card,.developer-card,.panel,.contact-form,.info-card{border-color:var(--line)}.admin-body,.admin-main{background:var(--soft)}.sidebar,.admin-top{background:var(--surface)}.nav-group button,.breadcrumb,.stat>span,.stat small{color:var(--muted)}.welcome-panel,.tip-card,.notice{border-color:var(--line)}input,textarea,select{background:var(--surface);color:var(--ink);border-color:var(--line)}dialog{background:var(--surface);color:var(--ink)}
 html[data-visitor-theme="dark"]{color-scheme:dark;--bg:#0b1220;--ink:#f5f7fb;--muted:#b7c3d6;--line:#31405a;--soft:#101a2c;--surface:#142036;--header-bg:#0b1220f2;--shadow:0 18px 60px #00000038;--tint:${darkTint};--logo-backdrop:#ffffff;--logo-pad:5px}
 html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;--muted:#667086;--line:#e5e9f0;--soft:#f7f9fc;--surface:#ffffff;--header-bg:#fffffff5;--shadow:0 18px 60px #2134540b;--tint:${lightTint};--logo-backdrop:transparent;--logo-pad:0px}`;
-  res.writeHead(200,{'Content-Type':'text/css','Cache-Control':'no-cache'});return res.end(css);
+  res.writeHead(200,{'Content-Type':'text/css','Cache-Control':preview?'no-store':'no-cache'});return res.end(css+customDark);
  }
  let file;if(/^\/documents\/[a-zA-Z0-9_.-]+\.pdf$/.test(path))file=resolve(root,'public',path.slice(1));else if(/^\/article-media\/[a-z0-9-]+\.(?:png|jpg|webp)$/.test(path))file=resolve(root,'public',path.slice(1));else if(!remoteStorage&&/^\/uploads\/[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(path))file=resolve(dataDir,path.slice(1));else {
  const allowed={'/':'index.html','/admin':'admin.html','/admin/':'admin.html','/style.css':'style.css','/app.js':'app.js','/admin.js':'admin.js','/favicon.png':'favicon.png','/brand/SR_Rejvi_logo.png':'brand/SR_Rejvi_logo.png','/robots.txt':'robots.txt','/schema.js':'schema.js','/shared.js':'shared.js','/admin.css':'admin.css','/sw.js':'sw.js','/fonts/bengali-400.woff2':'fonts/bengali-400.woff2','/fonts/bengali-600.woff2':'fonts/bengali-600.woff2','/fonts/bengali-700.woff2':'fonts/bengali-700.woff2'};
@@ -207,9 +247,15 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  const c=getContent(),escape=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  let html=await readFile(resolve(root,'public',selected),'utf8');const brandLogo=c.site.logo||'/brand/SR_Rejvi_logo.png',loaderLogo=c.site.loaderLogo||brandLogo,siteIcon=c.site.favicon||brandLogo||'/favicon.png';html=html.replace('<!--TITLE-->',escape(pageTitle?pageTitle+' — '+c.profile.name:c.site.title.includes(c.profile.name)?c.site.title:c.profile.name+' — '+c.site.title)).replace('<!--DESCRIPTION-->',escape(description||c.site.description)).replace('<!--LOADER_LOGO-->',escape(loaderLogo)).replace('<!--FAVICON-->',escape(siteIcon));
  const preview=new URL(req.url,'http://localhost').searchParams.has('studio-preview');
+ if(!preview&&!c.site.maintenance&&c.pages.some(p=>p.id==='articles'&&p.visible)){
+   html=html.replace('</head>','<link rel="alternate" type="application/rss+xml" title="Article updates" href="/feed.xml">\n</head>');
+ }
  if(preview){
     res.setHeader('Referrer-Policy','no-referrer');
-    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    // Permit uploaded images in previews only under the configured public media bucket.
+    const storage=process.env.SUPABASE_URL?new URL(process.env.SUPABASE_URL):null;
+    const media=storage?.protocol==='https:'?' '+storage.origin+'/storage/v1/object/public/'+encodeURIComponent(mediaBucket)+'/':'';
+    res.setHeader('Content-Security-Policy',`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:${media}; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
  }
  html=html.replace('<!--METADATA-->',()=>metadata(forReaders(c),path,pageTitle,description,canonicalOrigin,!!articleBody,preview||res.statusCode===404));
  if(articleBody)html=html.replace('<!--ARTICLE_FALLBACK-->','<noscript><article><h1>'+escape(pageTitle)+'</h1><p>'+escape(articleBody).replace(/\n/g,'<br>')+'</p></article></noscript>');
