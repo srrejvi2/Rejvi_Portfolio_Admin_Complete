@@ -182,18 +182,46 @@ dialog.rg-guide.rg-full{width:100vw;height:100vh;height:100dvh;border:0;border-r
 }
 @media(forced-colors:active){.rg-guide .rg-editor,.rg-guide .rg-open{border:1px solid ButtonText}}
 
-/* Pixel is a single, keyboard-accessible button in the former companion corner. */
-.pixel-launch {
+/* The transparent dock defines the safe drag area. Only its controls accept input. */
+.pixel-dock {
  --pixel-gap:clamp(12px,1.75vw,26px);
  --pixel-size:clamp(56px,5vw,70px);
- position:fixed;z-index:40;isolation:isolate;display:grid;place-items:center;
- left:max(var(--pixel-gap),env(safe-area-inset-left));
- bottom:calc(max(var(--pixel-gap),env(safe-area-inset-bottom)) + var(--pixel-rise,0px));
+ position:fixed;z-index:40;isolation:isolate;pointer-events:none;
+ top:max(var(--pixel-gap),env(safe-area-inset-top));right:max(var(--pixel-gap),env(safe-area-inset-right));
+ bottom:max(var(--pixel-gap),env(safe-area-inset-bottom));left:max(var(--pixel-gap),env(safe-area-inset-left))
+}
+.pixel-launch {
+ position:absolute;display:grid;place-items:center;pointer-events:auto;
  padding:0;width:var(--pixel-size);height:var(--pixel-size);
  border:0;border-radius:50%;background:#151e2d;color:var(--ink);
  box-shadow:0 0 0 1px #91a1ba61,0 3px 6px #0a152b16,0 9px 23px #0a152b24;
- cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+ cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;
+ -webkit-touch-callout:none;-webkit-user-select:none;user-select:none
 }
+.pixel-dragging .pixel-launch{cursor:grabbing;box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--signal),0 12px 28px #0a152b33}
+.pixel-invite{
+ display:flex;align-items:center;position:absolute;pointer-events:auto;
+ width:max-content;max-width:100%;padding:4px;border-radius:17px;
+ background:var(--surface);color:var(--ink);border:1px solid var(--line);
+ box-shadow:0 2px 4px #0a152b0d,0 8px 22px #0a152b18;
+ font:600 .875rem/1.35 var(--body);letter-spacing:-.01em;
+}
+.pixel-invite[data-side=right]{border-bottom-left-radius:5px;transform-origin:left center}
+.pixel-invite[data-side=left]{border-bottom-right-radius:5px;transform-origin:right center}
+.pixel-invite[data-side=below]{transform-origin:top center}
+.pixel-invite[data-side=above]{transform-origin:bottom center}
+.pixel-invite button{
+ border:none;min-height:44px;background:none;padding:5px 10px;
+ border-radius:12px;text-align:start;font:inherit;color:inherit;overflow-wrap:anywhere;cursor:pointer
+}
+.pixel-invite button:hover,.pixel-invite button:focus-visible{background:var(--soft)}
+.pixel-invite button:focus-visible{outline:2px solid var(--signal);outline-offset:0}
+.pixel-invite .pixel-ask span{color:var(--signal);font-size:.94em}
+.pixel-invite .pixel-ask small{display:block;font-size:.75rem;font-weight:450;color:var(--muted);margin-top:1px}
+.pixel-invite .pixel-skip{position:relative;color:var(--muted);font-size:.79rem;font-weight:550;margin-left:4px}
+.pixel-invite .pixel-skip::before{content:"";position:absolute;background:var(--line);top:19%;bottom:19%;width:1px;left:-2px}
+.pixel-dragging .pixel-invite{pointer-events:none}
+.pixel-dock:is(.pixel-welcome,.pixel-dragging) .pixel-launch .pixel-hint{display:none}
 .pixel-launch .pixel-mark{display:block;width:100%;height:100%;pointer-events:none}
 .pixel-launch:focus-visible{outline:3px solid var(--signal);outline-offset:4px}
 .pixel-launch .pixel-hint {
@@ -205,22 +233,23 @@ dialog.rg-guide.rg-full{width:100vw;height:100vh;height:100dvh;border:0;border-r
  text-align:left;font:600 .875rem/1.35 var(--body);letter-spacing:-.01em;
  transform:translateY(-50%);overflow-wrap:anywhere;visibility:hidden;opacity:0;pointer-events:none
 }
-.pixel-launch.pixel-right{left:auto;right:max(var(--pixel-gap),env(safe-area-inset-right))}
 .pixel-launch.pixel-right .pixel-hint{left:auto;right:calc(100% + 11px);border-radius:15px 15px 4px 15px}
 .pixel-launch:not(.pixel-busy):is(:focus-visible,.pixel-hello) .pixel-hint{opacity:1;visibility:inherit;pointer-events:inherit}
 @media (hover:hover) and (pointer:fine){
  .pixel-launch:not(.pixel-busy):hover .pixel-hint{opacity:1;visibility:inherit;pointer-events:inherit}
 }
-html:not(.introduced) .pixel-launch,
-body:has(#directory-panel:not([hidden]),#main :is(textarea,input,select,[contenteditable]):focus,#toast.show) .pixel-launch,
-.pixel-launch.pixel-away:not(:focus-visible){opacity:0;visibility:hidden;pointer-events:none}
-body:has(dialog[open]) .pixel-launch{opacity:0;pointer-events:none}
+html:not(.introduced) .pixel-dock,
+body:has(#directory-panel:not([hidden]),#main :is(textarea,input,select,[contenteditable]):focus,#toast.show) .pixel-dock,
+.pixel-dock.pixel-away:not(:focus-within){opacity:0;visibility:hidden;pointer-events:none}
+body:has(dialog[open]) .pixel-dock{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:no-preference) {
+ html[data-motion=true] .pixel-wave .pixel-invite{animation:pixel-greeting 2s ease-out}
+ @keyframes pixel-greeting{0%{transform:scale(.94)}20%{transform:scale(1.015)}40%,100%{transform:scale(1)}}
  html[data-motion=true] .pixel-launch .pixel-hint{transition:opacity .18s,visibility .18s}
  html[data-motion=true] .pixel-launch .pixel-eyes{transform-origin:44px 39px;animation:pixel-blink 7.6s 2s infinite}
- html[data-motion=true] .pixel-launch:is(.pixel-hello,:hover,:focus-visible) .pixel-head{transform-origin:43px 56px;animation:pixel-tilt 1.75s ease-in-out}
- html[data-motion=true] .pixel-launch:is(.pixel-hello,:hover,:focus-visible) .pixel-arm{transform-origin:63px 64px;animation:pixel-lift 1.75s ease-in-out}
- html[data-motion=true] .pixel-launch:is(.pixel-hello,:hover,:focus-visible) .pixel-hand{transform-origin:77px 58px;animation:pixel-wave 1.75s ease-in-out}
+ html[data-motion=true] :is(.pixel-wave .pixel-launch,.pixel-launch:is(.pixel-hello,:hover,:focus-visible)) .pixel-head{transform-origin:43px 56px;animation:pixel-tilt 2s ease-in-out}
+ html[data-motion=true] :is(.pixel-wave .pixel-launch,.pixel-launch:is(.pixel-hello,:hover,:focus-visible)) .pixel-arm{transform-origin:63px 64px;animation:pixel-lift 2s ease-in-out}
+ html[data-motion=true] :is(.pixel-wave .pixel-launch,.pixel-launch:is(.pixel-hello,:hover,:focus-visible)) .pixel-hand{transform-origin:77px 58px;animation:pixel-wave 2s ease-in-out}
 }
 @keyframes pixel-wave {
  0%,100%{transform:rotate(0)}
@@ -240,9 +269,9 @@ body:has(dialog[open]) .pixel-launch{opacity:0;pointer-events:none}
  0%,35%,38%,87%,90%,100%{transform:scaleY(1)}
  36.5%,88.5%{transform:scaleY(.08)}
 }
-@media (max-height:500px){.pixel-launch{--pixel-size:48px;--pixel-gap:9px}}
+@media (max-height:500px){.pixel-dock{--pixel-size:48px;--pixel-gap:9px}}
 @media (forced-colors:active){.pixel-launch{outline:2px solid ButtonText}.pixel-mark{forced-color-adjust:none}}
-@media print{.pixel-launch{display:none!important}}
+@media print{.pixel-dock{display:none!important}}
 
 
 /* Pixel opens from the same bottom corner as the waving mark. */

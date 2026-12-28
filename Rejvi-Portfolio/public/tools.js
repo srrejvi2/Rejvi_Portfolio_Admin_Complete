@@ -378,110 +378,229 @@ export function pixelMark() {
   </svg>`;
 }
 
-// Keep hints infrequent across navigation. After a conversation, only respond to interaction.
+// The location and Skip preference belong to this visitor, never to the public profile.
 const pixelHints = ['Ask me', 'Questions about my work?', 'Ask me about a project'];
-let nextHint = 0, hintIndex = 0, greeted = false;
+const pixelLocation = 'rejvi.pixel.position.v1', pixelWelcome = 'rejvi.pixel.welcome.v1';
+let nextHint = 0, hintIndex = 0, greeted = false, waved = false;
+let savedPoint, skipped = false;
+if (!preview) {
+  try {
+    skipped = localStorage.getItem(pixelWelcome) === 'skip';
+    const point = JSON.parse(localStorage.getItem(pixelLocation));
+    if ([point?.x,point?.y].every(v => Number.isFinite(v) && v >= 0 && v <= 1)) savedPoint = point;
+  } catch { /* Storage can be disabled. This tab still remembers the settings. */ }
+}
+
 function mountPixel(signal) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'pixel-launch';
-  button.dataset.assistant = '';
-  button.setAttribute('aria-label', 'Ask Pixel');
-  button.setAttribute('aria-haspopup', 'dialog');
-  button.setAttribute('translate', 'no');
-  button.innerHTML = pixelMark() + '<span class="pixel-hint" aria-hidden="true">Ask me</span>';
-  document.body.append(button);
-  const hint = button.querySelector('.pixel-hint');
-  const footer = document.querySelector('#footer');
-  let hintTimer, hideTimer, step, rise = 0, right = false;
-  const quiet = () => {
+  const dock = document.createElement('div');
+  dock.className = 'pixel-dock';
+  dock.setAttribute('translate', 'no');
+  dock.innerHTML = `<button type="button" class="pixel-launch" data-assistant aria-label="Ask Pixel"
+    aria-haspopup="dialog" aria-description="Drag or use the arrow keys to move Pixel. Press Home to reset."
+    title="Ask Pixel · Drag or use arrow keys to move · Home to reset">${pixelMark()}<span class="pixel-hint" aria-hidden="true">Ask me</span></button>
+    <div class="pixel-invite" hidden>
+      <button type="button" class="pixel-ask" data-assistant aria-haspopup="dialog">Ask me a question <span aria-hidden="true">↗</span><small>Drag Pixel to move</small></button>
+      <button type="button" class="pixel-skip">Skip</button>
+    </div>`;
+  document.body.append(dock);
+  const button = dock.querySelector('.pixel-launch'), hint = button.querySelector('.pixel-hint');
+  const invite = dock.querySelector('.pixel-invite');
+  const header = document.getElementById('header');
+  const root = document.documentElement;
+  const clamp = (value, max) => Math.max(0, Math.min(value, max));
+  let hintTimer, hideTimer, step, pointer, ignoreClick = false;
+  function save(point) {
+    savedPoint = point;
+    if (preview) return;
+    try {
+      if (point) localStorage.setItem(pixelLocation, JSON.stringify(point));
+      else localStorage.removeItem(pixelLocation);
+    } catch {}
+  }
+  function quiet() {
     clearTimeout(hideTimer);
     button.classList.remove('pixel-hello');
-  };
+  }
   function greet() {
-    if (greeted || document.hidden || signal.aborted) return;
-    const root = document.documentElement;
-    if (!root.classList.contains('introduced')) {
-      hintTimer = setTimeout(greet, 1000);
+    if (document.hidden || signal.aborted || (skipped && greeted)) return;
+    if (!root.classList.contains('introduced') || document.querySelector('dialog[open]') ||
+        getComputedStyle(dock).visibility !== 'visible' || pointer) {
+      hintTimer = setTimeout(greet, 600);
       return;
     }
-    if (root.dataset.motion === 'true' && getComputedStyle(button).visibility === 'visible' &&
-        !document.querySelector('dialog[open]') && !button.matches(':focus-visible,:hover')) {
+    const motion = root.dataset.motion === 'true';
+    if (!skipped) {
+      // Only the entrance and wave end after two seconds. Skip dismisses the message.
+      invite.hidden = false;
+      dock.classList.add('pixel-welcome');
+      if (motion && !waved) dock.classList.add('pixel-wave');
+      waved = true;
+      schedule();
+    } else if (motion && !button.matches(':focus-visible,:hover')) {
       hint.textContent = pixelHints[hintIndex++ % pixelHints.length];
       button.classList.add('pixel-hello');
       schedule();
       hideTimer = setTimeout(quiet, 3900);
     }
     nextHint = Date.now() + 32000;
-    hintTimer = setTimeout(greet, 32000);
+    if (skipped) hintTimer = setTimeout(greet, 32000);
   }
   function resume() {
     quiet();
     clearTimeout(hintTimer);
-    if (!document.hidden && !greeted) hintTimer = setTimeout(greet, Math.max(2200, nextHint - Date.now()));
+    if (!document.hidden && invite.hidden) hintTimer = setTimeout(greet, skipped ? Math.max(2200, nextHint - Date.now()) : 350);
   }
-  // Leave the footer and form controls reachable even on narrow screens.
+  dock.querySelector('.pixel-skip').addEventListener('click', e => {
+    skipped = greeted = true;
+    if (!preview) try { localStorage.setItem(pixelWelcome, 'skip'); } catch {}
+    invite.hidden = true;
+    dock.classList.remove('pixel-welcome','pixel-wave');
+    if (e.detail === 0) button.focus({preventScroll:true});
+    schedule();
+  }, {signal});
+
+  // Express saved positions as fractions of the available area, including after rotation.
+  function bounds() {
+    const rect = dock.getBoundingClientRect();
+    const size = button.offsetWidth;
+    const top = Math.max(0, (header?.getBoundingClientRect().bottom || 0) + 8 - rect.top);
+    return {left:rect.left, top:rect.top + top, inset:top, width:Math.max(0,rect.width-size),
+      height:Math.max(0,rect.height-size-top), size};
+  }
   function position() {
     step = 0;
-    const box = button.getBoundingClientRect();
-    const edge = box.bottom + rise;
-    const limit = Math.min(edge, (footer?.getBoundingClientRect().top ?? innerHeight) - 10);
-    const controls = [];
-    if (limit > edge - 120) {
-      for (const control of document.querySelectorAll('#main :is(a,button,input,textarea,select,summary)')) {
-        const rect = control.getBoundingClientRect();
-        if (rect.top > edge + 5 || rect.bottom < edge - 120 - box.height - 5) continue;
-        // Project covers remain usable around the button. Protect their smaller actions.
-        if (control.localName === 'a' && rect.height > 2 * box.height && rect.width > 2 * box.width) continue;
-        controls.push(rect);
+    const {left,top,inset,width,height,size} = bounds();
+    const dragging = pointer?.moved;
+    const manual = dragging ? pointer.point : savedPoint;
+    let x = (manual?.x ?? 0) * width, y = (manual?.y ?? 1) * height;
+    const gap = size + 10;
+    const iw = invite.offsetWidth, ih = invite.offsetHeight;
+    const boxes = [];
+    const travel = manual ? 120 : height;
+    const low = Math.max(0, y - travel - 20 - ih), high = y + size + travel + 20 + ih;
+    if (!dragging) {
+      for (const control of document.querySelectorAll(':is(#main,#footer) :is(a,button,input,textarea,select,summary)')) {
+        const r = control.getBoundingClientRect();
+        if (!r.width || !r.height || r.bottom < low+top || r.top > high+top) continue;
+        if (control.localName === 'a' && r.height > 2*size && r.width > 2*size) continue;
+        boxes.push({x:r.left-left, y:r.top-top, w:r.width, h:r.height});
       }
-      controls.sort((a,b) => b.bottom - a.bottom);
     }
-    function bottomAt(left) {
-      let y = limit;
-      for (const rect of controls) {
-        if (rect.left > left + box.width + 5 || rect.right < left - 5) continue;
-        if (rect.bottom > y - box.height - 5 && rect.top < y + 5) y = rect.top - 8;
+    const busy = (x,y,w,h) => boxes.some(r => r.x < x+w+5 && r.x+r.w > x-5 && r.y < y+h+5 && r.y+r.h > y-5);
+    const at = (xx,yy) => {
+      const side = xx > width/2 ? 'left' : 'right';
+      const beside = side === 'left' ? xx-10-iw : xx+gap;
+      const middle = clamp(yy + (size-ih)/2,height+size-ih);
+      const centered = clamp(xx+(size-iw)/2,width+size-iw);
+      const options = [[beside,middle,side],[centered,yy-ih-10,'above'],[centered,yy+gap,'below']]
+        .filter(([a,b]) => a >= 0 && b >= 0 && a+iw <= width+size+.5 && b+ih <= height+size+.5);
+      const free = options.find(([a,b]) => !busy(a,b,iw,ih));
+      return {x:xx,y:yy,bubble:free || options[0],clear:invite.hidden || !!free};
+    };
+    let best;
+    // Keep the requested location. Move aside temporarily for nearby interactive controls.
+    const sides = manual ? [x] : [0,width];
+    search: for (let shift=0; shift<=travel; shift+=8) {
+      for (const xx of sides) {
+        for (const yy of shift ? [y-shift,y+shift] : [y]) {
+          if (yy < 0 || yy > height || busy(xx,yy,size,size)) continue;
+          const candidate = at(xx,yy);
+          best ??= candidate;
+          if (candidate.clear || dragging) { best = candidate; break search; }
+        }
       }
-      return y;
     }
-    // Pick a less crowded corner at the top of the page. Never swap sides while reading.
-    const gap = right ? document.documentElement.clientWidth - box.right : box.left;
-    const other = document.documentElement.clientWidth - gap - box.width;
-    if (scrollY <= 0) right = bottomAt(gap) < edge - 90 && bottomAt(other) > edge - 60;
-    const y = bottomAt(right ? other : gap);
-    const label = hint.getBoundingClientRect();
-    const mid = y - box.height / 2;
-    const busy = controls.some(rect => rect.left < label.right && rect.right > label.left &&
-      rect.top < mid + label.height / 2 && rect.bottom > mid - label.height / 2);
+    const away = !best && !manual && skipped;
+    best ??= at(x,y);
+    x = best.x; y = best.y;
+    dock.classList.toggle('pixel-away', away);
+    dock.classList.toggle('pixel-manual', !!manual);
+    const right = x > width/2;
     button.classList.toggle('pixel-right', right);
-    button.classList.toggle('pixel-busy', busy);
-    button.classList.toggle('pixel-away', y < box.height + 88 || edge - y > 120);
-    const shift = Math.max(0, Math.min(120, Math.ceil(edge - y)));
-    if (shift !== rise) {
-      rise = shift;
-      button.style.setProperty('--pixel-rise', rise + 'px');
+    const w = hint.offsetWidth, h = hint.offsetHeight;
+    const hx = right ? x-w-11 : x+gap;
+    button.classList.toggle('pixel-busy', hx<0 || hx+w>width+size || busy(hx,y+(size-h)/2,w,h));
+    const place = (el,x,y) => {
+      el.style.left = x+'px';
+      el.style.top = y+inset+'px';
+    };
+    place(button,x,y);
+    if (!invite.hidden) {
+      const [bx,by,side] = best.bubble || [0,0,'above'];
+      place(invite,bx,by);
+      invite.dataset.side = side;
     }
   }
   function schedule() {
     if (!step) step = requestAnimationFrame(position);
   }
+  function pointAt(x,y,area) {
+    return {x:clamp(x,area.width)/(area.width || 1), y:clamp(y,area.height)/(area.height || 1)};
+  }
+  button.addEventListener('pointerdown', e => {
+    if (pointer || !e.isPrimary || e.button !== 0) return;
+    const box = button.getBoundingClientRect();
+    pointer = {id:e.pointerId, x:e.clientX, y:e.clientY, left:box.left, top:box.top};
+    ignoreClick = false;
+    button.setPointerCapture(e.pointerId);
+  }, {signal});
+  function move(e) {
+    if (pointer?.id !== e.pointerId) return;
+    const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
+    if (!pointer.moved && Math.hypot(dx,dy) < 6) return;
+    if (!pointer.moved) {
+      quiet(); ignoreClick = pointer.moved = true;
+      dock.classList.add('pixel-dragging');
+    }
+    const area = bounds();
+    pointer.point = pointAt(pointer.left + dx - area.left,pointer.top + dy - area.top,area);
+    schedule();
+  }
+  button.addEventListener('pointermove',move,{signal});
+  function release(e) {
+    if (pointer?.id !== e.pointerId) return;
+    if (e.type === 'pointerup') {
+      move(e);
+      if (pointer.moved) save(pointer.point);
+    }
+    pointer = null;
+    dock.classList.remove('pixel-dragging');
+    schedule();
+  }
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,release,{signal});
+  button.addEventListener('click', e => {
+    quiet();
+    if (ignoreClick && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); }
+    ignoreClick = false;
+  }, {signal});
+  button.addEventListener('keydown', e => {
+    if (pointer || e.altKey || e.ctrlKey || e.metaKey) return;
+    const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
+    if (e.key === 'Home') save(null);
+    else if (delta) {
+      const area = bounds(), box = button.getBoundingClientRect(), n = e.shiftKey ? 48 : 12;
+      const x = savedPoint ? savedPoint.x*area.width : box.left-area.left;
+      const y = savedPoint ? savedPoint.y*area.height : box.top-area.top;
+      save(pointAt(x+delta[0]*n,y+delta[1]*n,area));
+    } else return;
+    e.preventDefault();
+    schedule();
+  }, {signal});
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
-  observer?.observe(document.querySelector('#main'));
-  window.addEventListener('scroll', schedule, { passive: true, signal });
-  window.addEventListener('resize', schedule, { signal });
-  document.addEventListener('visibilitychange', resume, { signal });
-  document.addEventListener('rejvi-motion-stop', quiet, { signal });
-  button.addEventListener('click', quiet, { signal });
-  button.addEventListener('pointerenter', schedule, { signal });
-  button.addEventListener('focus', schedule, { signal });
+  for (const el of [document.getElementById('main'),header,dock,invite]) if (el) observer?.observe(el);
+  window.addEventListener('scroll',schedule,{passive:true,signal});
+  window.addEventListener('resize',schedule,{signal});
+  document.addEventListener('visibilitychange',resume,{signal});
+  document.addEventListener('rejvi-motion-stop',quiet,{signal});
+  button.addEventListener('pointerenter',schedule,{signal});
+  button.addEventListener('focus',schedule,{signal});
   signal.addEventListener('abort', () => {
     quiet();
     clearTimeout(hintTimer);
     cancelAnimationFrame(step);
     observer?.disconnect();
-    button.remove();
-  }, { once: true });
+    dock.remove();
+  }, {once:true});
   schedule();
   resume();
 }
@@ -543,7 +662,7 @@ export function mountTools(content, articles, cleanup) {
         message.setAttribute('role', 'status');
         message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
         dialog.append(message);
-        import('./guide.js').then(({mountGuide}) => {
+        import('./guide.js?v=26').then(({mountGuide}) => {
           if (!dialog.open || !dialog.isConnected) return;
           return mountGuide(dialog, content, articles, { preview, signal: life.signal });
         }).catch(() => {

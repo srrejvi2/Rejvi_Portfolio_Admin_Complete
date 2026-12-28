@@ -1,7 +1,7 @@
 import {available, editions} from './catalog.js';
-import {plan, restrictedQuestion} from './evidence.js';
-import {pixelMark} from './tools.js';
-import {cloudReply} from './intelligence.js';
+import {plan, restrictedQuestion} from './evidence.js?v=26';
+import {pixelMark} from './tools.js?v=26';
+import {cloudReply} from './intelligence.js?v=26';
 
 // Tab memory only. A full reload, cleared chat or loss of the page releases it.
 const conversations = new WeakMap();
@@ -493,7 +493,8 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      await refresh(job.signal,area);
      if(!alive())return;
      const previous=enabled(3)?history.slice(-4).map(({question,answer})=>({question,answer})):[];
-     const evidence=await plan({question,history:previous,content,articles,enabled,signal:job.signal,
+     const priorSubject=enabled(3)?history.at(-1)?.subject:undefined;
+     const evidence=await plan({question,history:previous,priorSubject,content,articles,enabled,signal:job.signal,
        readPublic:online()?undefined:async()=>null});
      if(!alive())return;
      const title=asText(evidence.title,220);
@@ -503,7 +504,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
        return item&&!privateDetail(link.title||'')?[{...item,title:asText(link.title,140)||'Source'}]:[];
      }):[];
      const record={
-       question,title,answer:asText(evidence.answer,9500),links,lang:evidence.lang||'en',
+       question,title,subject:evidence.subject,answer:asText(evidence.answer,9500),links,lang:evidence.lang||'en',
        suggestions:enabled(27)?(evidence.suggestions||[]).filter(t=>!privateDetail(t)).slice(0,3).map(t=>asText(t,180)):[],
        action:action&&!privateDetail(evidence.action.label||'')?{...action,label:asText(evidence.action.label,100)||'Open'}:null,
        ai:false,notice:'',allowPDF:!evidence.disabled,exportable:true
@@ -512,20 +513,29 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
        draw({title:'',answer:'Ask about a published project, skill or area of study.',links:[],suggestions:[]},area);
        return;
      }
-     if(!evidence.disabled&&disclosed&&canCloud()){
+     if((!evidence.disabled||evidence.unmatched&&enabled(4)&&enabled(25))&&disclosed&&canCloud()){
        try{
-         wait.textContent='Pixel is writing…';
-         const response=await cloudReply({question,projectIds:projectIds(),signal:job.signal});
+         wait.textContent=record.lang==='bn'?'Pixel লিখছে…':'Pixel is writing…';
+         const response=await cloudReply({question,priorSubject,projectIds:projectIds(),signal:job.signal});
          if(!alive())return;
          if(!response.groundedOnly){
-           const answer=asText(response.answer,3800);
+           const answer=asText(response.answer,4500);
            if(!answer||privateDetail(answer)||restrictedQuestion(answer)||/(?:<\s*\/?\w+[\s>]|javascript:)/i.test(answer))throw Error('Unavailable');
+           if(evidence.unmatched&&response.title&&!privateDetail(response.title)){
+             record.title=asText(response.title,180);
+             record.subject=response.subject;
+             record.links=enabled(10)&&Array.isArray(response.links)?response.links.slice(0,3).flatMap(link=>{
+               const hit=resolve(link?.url,content,articles),name=asText(link?.title,140);
+               return hit&&name&&!privateDetail(name)?[{...hit,title:name}]:[];
+             }):[];
+           }
            record.answer=answer;record.ai=true;
-           record.notice='AI reply · Check important details against the portfolio.';
+           record.notice=record.lang==='bn'?'AI উত্তর · গুরুত্বপূর্ণ তথ্য মূল পেজে মিলিয়ে নিন।':'AI reply · Check important details against the portfolio.';
          }
        }catch{
          if(!alive())return;
-         if(enabled(28))record.notice='AI is unavailable. This answer comes from the portfolio.';
+         if(evidence.unmatched)record.notice='';
+         else if(enabled(28))record.notice=record.lang==='bn'?'পোর্টফোলিওর প্রকাশিত তথ্য থেকে উত্তর দেওয়া হয়েছে।':'AI is unavailable. This answer comes from the portfolio.';
          else throw Error('Unavailable');
        }
      }

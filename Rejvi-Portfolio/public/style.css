@@ -53,3 +53,121 @@ html[data-visitor-theme="dark"] .primary{background:var(--accent)!important;colo
 /* Reliable same-site translation UI */
 #translation-language{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:var(--ink);font:inherit}.translation-status{margin-top:9px;color:var(--muted);font-size:.68rem;line-height:1.5}.translating body{cursor:progress}.translating #main,.translating #header,.translating #footer{opacity:.72;transition:opacity .2s}
 @media(max-width:640px){.maintenance-card{padding:40px 24px}.maintenance-screen{padding:35px 16px}}
+
+/* Studio compares both finishes independently of the active site palette. */
+.admin-body .surface-picker {
+ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,154px),1fr)); gap:12px;
+}
+.admin-body .surface-picker label {
+ display:grid; grid-template-columns:16px minmax(0,1fr); align-items:center; gap:10px 7px; margin:0;
+ border:1px solid var(--line); border-radius:10px; padding:12px; cursor:pointer;
+}
+.admin-body .surface-picker label:has(input:checked) {border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.admin-body .surface-picker label:focus-within {outline:2px solid var(--accent);outline-offset:3px}
+.admin-body .surface-picker input[type=radio] {
+ appearance:auto; width:16px; height:16px; min-height:0; padding:0; margin:0; accent-color:var(--accent); cursor:pointer;
+}
+.admin-body .surface-picker .surface-name {font-weight:650;overflow-wrap:anywhere;font-size:.83rem}
+.admin-body .surface-note,.admin-body .surface-sample {grid-column:1/-1}
+.admin-body .surface-note {font-size:.77rem;line-height:1.35;color:var(--muted);font-weight:400}
+.admin-body .surface-sample {
+ display:grid;gap:8px 12px;align-items:center;grid-template-columns:30px 1fr; padding:16px;
+ height:70px; border:1px solid #d9dee6; border-radius:7px; background:white;
+}
+.admin-body .surface-sample i {height:8px; background:#d7dde6; border-radius:5px}
+.admin-body .surface-sample i:first-child {grid-row:span 2; height:30px; border-radius:50%; background:#334256}
+.admin-body .surface-sample i:last-child {width:66%}
+.admin-body .surface-neumorphism {background:#e8ebf0}
+.admin-body .surface-neumorphism i:not(:first-child) {background:#e8ebf0; box-shadow:inset 2px 2px 4px #b6bfcc,inset -2px -2px 4px white}
+.admin-body .surface-neumorphism i:first-child {box-shadow:-4px -4px 7px #fff,4px 4px 7px #a6b1bf,inset 1px 1px 3px #ffffff65}
+
+/* Surface treatment only. Leave geometry, reading order, typography, and print
+   styles with their owning components. All light comes from the upper left. */
+@media screen and (forced-colors:none) {
+ html:root[data-ui-style=neumorphism],
+ html:root[data-ui-style=neumorphism][data-visitor-theme],
+ html:root[data-ui-style=neumorphism][data-theme] {
+  --bg:#ebeff3; --muted:#495466; --line:#cad2db;
+  --neo-lit:#ffffffed; --neo-shade:#8797ac50; --neo-rim:#ffffffa6;
+  --neo-edge:#73839c36; --neo-radius:15px; --neo-small:11px;
+  --surface:var(--bg); --header-bg:var(--bg); --soft:color-mix(in srgb,var(--bg) 96%,var(--ink));
+  --neo-face:linear-gradient(142deg,var(--neo-rim) -70%,transparent 48%,var(--neo-edge) 210%);
+  --neo-raised:7px 8px 17px var(--neo-shade),-7px -7px 16px var(--neo-lit),inset 1px 1px 1px var(--neo-rim);
+  --neo-control:3px 4px 8px var(--neo-shade),-3px -3px 7px var(--neo-lit),inset 1px 1px 1px var(--neo-rim);
+  --neo-inset:inset 3px 3px 7px var(--neo-shade),inset -3px -3px 7px var(--neo-lit),0 1px 0 var(--neo-rim);
+  --neo-dark:4px 5px 12px var(--neo-shade),-4px -4px 10px var(--neo-lit),inset 1px 1px 2px #ffffff3d,inset -2px -2px 5px #07132529;
+ }
+ html:root[data-ui-style=neumorphism][data-corners=square] {--neo-radius:5px;--neo-small:4px}
+ html:root[data-ui-style=neumorphism][data-theme=warm]:not([data-visitor-theme]) {
+  --bg:#f2ede5; --line:#d4cabd; --muted:#635747; --neo-shade:#92816a4a; --neo-lit:#fffdf5f2
+ }
+ html:root[data-ui-style=neumorphism][data-theme=glass]:not([data-visitor-theme]) {--bg:#e7eff8;--neo-shade:#849eb858}
+ html:root[data-ui-style=neumorphism][data-theme=ink]:not([data-visitor-theme]) {
+  --bg:#ebebea;--muted:#515251;--line:#cececb;--neo-shade:#85878359
+ }
+ html:root[data-ui-style=neumorphism]:is([data-visitor-theme=dark],[data-theme=midnight]:not([data-visitor-theme])) {
+  --bg:#1b2029; --ink:#f4f7fc; --muted:#bdc7d6; --line:#374050;
+  --neo-lit:#444e5e6b; --neo-shade:#06090fa8; --neo-rim:#c3d5ea1c;
+  --neo-edge:#02040970; --tint:#263243;
+ }
+ html[data-ui-style=neumorphism] #header {
+  box-shadow:0 4px 12px -5px var(--neo-shade),inset 0 -1px var(--neo-rim);border-bottom-color:var(--neo-edge);
+ }
+ html[data-ui-style=neumorphism] .index-panel {box-shadow:0 15px 25px -10px var(--neo-shade)}
+ html[data-ui-style=neumorphism] :is(.mast .quick,.mast-contact,.button:not(.primary),.chip:not(.active),.reaction,.rg-open,.jn-pager button,.dv-controls button,.ac-gallery button) {
+  border-color:var(--neo-edge);border-radius:var(--neo-small);
+  background:var(--neo-face),var(--bg);color:var(--ink);box-shadow:var(--neo-control);
+ }
+ html[data-ui-style=neumorphism] .mast .quick {
+  border-radius:50%;background:radial-gradient(circle at center,var(--bg) 56%,transparent 58%);
+  box-shadow:inset 0 0 0 4px var(--bg),inset 1px 2px 4px 4px var(--neo-lit),inset -1px -2px 4px 4px var(--neo-shade);
+ }
+ html[data-ui-style=neumorphism] .mast .quick svg {color:var(--ink)}
+ html[data-ui-style=neumorphism] :is(.button.primary,.dv-run,.chip.active,.code-switch,.rg-bar .rg-submit) {
+  box-shadow:var(--neo-dark);
+ }
+ html[data-ui-style=neumorphism] .button.primary {border-radius:var(--neo-small)}
+ html[data-ui-style=neumorphism] .button.primary:hover {box-shadow:var(--neo-raised)}
+ html[data-ui-style=neumorphism] :is(.button,.reaction,.chip,.quick,.mast-contact,.rg-submit,.dv-controls button,.jn-pager button):is(:hover,:focus-visible) {
+  border-color:var(--signal)
+ }
+ html[data-ui-style=neumorphism] :is(.button,.chip,.reaction,.rg-open,.dv-controls button,.jn-pager button):active,
+ html[data-ui-style=neumorphism] .mast .quick:is(:active,[aria-expanded=true]) {box-shadow:var(--neo-inset)}
+ html[data-ui-style=neumorphism] .mast .quick:is(:active,[aria-expanded=true]) svg {color:var(--signal)}
+ html[data-ui-style=neumorphism] .lead-actions .quiet-link {
+  border-color:transparent;border-radius:calc(var(--neo-small) - 4px);
+  background:var(--bg);box-shadow:0 0 0 4px var(--bg),4px 5px 9px 2px var(--neo-shade),-4px -4px 9px 2px var(--neo-lit);
+ }
+ html[data-ui-style=neumorphism] .lead-actions .quiet-link:is(:focus-visible,:hover) {color:var(--signal)}
+ html[data-ui-style=neumorphism] .lab-tabs button[aria-selected=true] {
+  border-radius:var(--neo-small) var(--neo-small) 0 0;
+  background:var(--soft);box-shadow:var(--neo-inset);
+ }
+ html[data-ui-style=neumorphism] .instrument {border-radius:50%;box-shadow:var(--neo-raised);background:var(--neo-face)}
+ html[data-ui-style=neumorphism] .instrument::before {opacity:.075}
+ html[data-ui-style=neumorphism] .face-disk {
+  box-shadow:0 0 0 3px var(--bg),-3px -3px 6px 3px var(--neo-shade),3px 3px 6px 3px var(--neo-lit);
+ }
+ html[data-ui-style=neumorphism] .face-disk::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 2px 3px 10px #0818313b,inset -1px -2px 5px #ffffff4a;
+ }
+ html[data-ui-style=neumorphism] :is(.lab-stage,.plate,.cs-demo,.cs-cover,.about-photo,.ac-photo,.ac-cv,.article-card,.quote-card,.service-card,.info-card,.now-note,.maintenance-card,.jn-detail,.gh-calendar) {
+  box-shadow:var(--neo-raised);border-radius:var(--neo-radius);border-color:var(--neo-edge);
+ }
+ html[data-ui-style=neumorphism] :is(.contact-form,.comment-form,.ac-form,.filter-bar,.tool-form,.ex-match-editor,.newsletter,.subscribe-form,.cs-find,.links-grid,.form-grid)
+ :is(input:not([type=checkbox],[type=radio],[type=range],[type=submit],[type=button]),textarea,select),
+ html[data-ui-style=neumorphism] :is(.rg-guide .rg-editor,#translation-language,#filters #group) {
+  box-shadow:var(--neo-inset);background-color:var(--bg);border-color:var(--neo-edge);color:var(--ink);border-radius:var(--neo-small);
+ }
+ html[data-ui-style=neumorphism] :is(.rg-guide .rg-editor,#filters #group):focus-within {border-color:var(--signal)}
+ html[data-ui-style=neumorphism] :is(.ac-form,.contact-form,.filter-bar,.cs-find,.ex-match-editor) :is(input,textarea,select):focus-visible {
+  outline:2px solid var(--signal);outline-offset:2px
+ }
+ html[data-ui-style=neumorphism] .rg-guide .rg-question {box-shadow:var(--neo-control);background-color:var(--bg)}
+ html[data-ui-style=neumorphism] dialog.portfolio-tool:not(.rg-full) {
+  border-radius:var(--neo-radius);border-color:var(--neo-rim);box-shadow:0 16px 55px #090e1c42,inset 1px 1px var(--neo-rim);
+ }
+ html[data-ui-style=neumorphism] :is(.chapter,.engineering,.ac-group,.ac-entry,.ac-contact,.cs-story,.cs-top,.journal-line) {
+  border-top-color:var(--line);box-shadow:inset 0 1px 0 var(--neo-rim);
+ }
+}

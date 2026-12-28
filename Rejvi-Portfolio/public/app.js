@@ -179,7 +179,7 @@ function maintenancePage(){const s=content.site,p=content.profile,logo=(s.logo&&
 function notFound(){return `<section class="wrap page-head"><h1>${esc(t('notFoundTitle'))}</h1><p>${esc(t('notFoundText'))}</p><a class="button primary" href="/" data-route>${esc(t('backHome'))}</a></section>`;}
 import {plate,seal} from './engravings.js';
 import {available,editions,forReaders} from './catalog.js';
-import {mountTools,githubPage} from './tools.js';
+import {mountTools,githubPage} from './tools.js?v=26';
 import {mountCase,casePage,comparisonPage,skillsPage} from './cases.js';
 import {mountAcademic,academicPage} from './academic.js';
 
@@ -203,6 +203,7 @@ function syncThemeColor(){
 function frame(cleanup){
  const {profile:p,site:s,pages}=content;
  const doc=document.documentElement;
+ doc.dataset.uiStyle=s.uiStyle==='neumorphism'?'neumorphism':'classic';
  for(const k of ['theme','font','accent','corners'])doc.dataset[k]=s[k];
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  function syncMotion(){
@@ -561,6 +562,7 @@ async function render(){
    const {theme,accent,visitorTheme}=content.site;
    const root=document.documentElement;
    root.dataset.theme=theme;root.dataset.accent=accent;
+   root.dataset.uiStyle=content.site.uiStyle==='neumorphism'?'neumorphism':'classic';
    if(!visitorTheme)delete root.dataset.visitorTheme;
    syncThemeColor();
    $('#header').replaceChildren();$('#footer').replaceChildren();return;
