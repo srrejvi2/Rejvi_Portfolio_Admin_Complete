@@ -1,4 +1,5 @@
 // One publication policy for the public API, navigation, sitemap and private preview.
+import {visibleNotes} from './pixel-config.js';
 export const editions = {
   education:'Education',experience:'Experience',achievements:'Awards & credentials',
   research:'Research',software:'Software',roadmap:'Roadmap',skills:'Skills',
@@ -10,7 +11,7 @@ export function available(c,key){
   if(key==='compare'&&!c.pages.some(x=>x.id==='work'&&x.visible))return false;
   return c.site[(key==='compare'?'comparison':key)+'Enabled']!==false;
 }
-export function forReaders(c){
+export function forReaders(c,articles=[]){
   c.pages=c.pages.filter(x=>x.visible);
   for(const group of ['projects','manuscripts','software','assistant','roadmap'])
     c[group]=(c[group]||[]).filter(x=>x.published===true);
@@ -25,6 +26,7 @@ export function forReaders(c){
   }
   c.events=c.events.filter(x=>x.enabled);
   c.awards=c.awards.filter(x=>!(x.title==='New award'&&!x.detail&&!x.url&&!x.period&&!x.institution));
+  if(c.pixelNotes)c.pixelNotes=visibleNotes(c,articles);
   return readingCopy(c);
 }
 

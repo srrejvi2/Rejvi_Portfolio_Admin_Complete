@@ -1,11 +1,12 @@
 import {available, editions, ownerText} from './catalog.js';
-import {plan, restrictedQuestion, pageSubjectFor} from './evidence.js?v=29';
+import {restrictedQuestion, pageSubjectFor, locale} from './evidence.js?v=29';
+import {hybridPlan,replyLanguage} from './pixel-index.js';
 import {pixelMark} from './tools.js?v=29';
 import {cloudReply} from './intelligence.js?v=29';
 
 // Tab memory only. A full reload, cleared chat or loss of the page releases it.
 const conversations = new WeakMap();
-const language = {en:'en-US',bn:'bn-BD',ms:'ms-MY',hi:'hi-IN'};
+const language = {en:'en-US',bn:'bn-BD',ms:'ms-MY',hi:'hi-IN',ar:'ar',ur:'ur-PK',zh:'zh-CN',ja:'ja-JP',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-BR'};
 const icons = {
  close:'M5 5l14 14M5 19 19 5', expand:'M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5',
  shrink:'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4',
@@ -170,7 +171,9 @@ async function exportPDF(record,brand){
 
 export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  let content=initial,articles=initialArticles;
- const enabled=n=>toggle(content.site,n);
+ const enabled=n=>toggle(content.site,n)&&!(n===3&&content.site.pixelHistory===false||n===8&&content.site.pixelSpeech===false||n===28&&content.site.pixelFallback===false);
+ const cached=new Map();
+ let quietUntil=0;
  const session=enabled(3)&&!preview ? conversations.get(initial)||{history:[]} : {history:[]};
  const {history}=session;
  if(enabled(3)&&!preview)conversations.set(initial,session);
@@ -237,7 +240,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    cloudDisclosed=canCloud();
    $('.rg-name span').textContent=cloudDisclosed?'Rejvi’s AI assistant':'Rejvi’s portfolio guide';
    note.textContent=cloudDisclosed
-     ?'Sending a question confirms you’re 18+ and lets our AI service process it. Leave out personal details. '
+     ?'For adults 18+. Simple answers stay local. Sending allows AI assistance for complex questions. Omit personal details. '
      :preview?'Studio preview uses the portfolio guide. '
      :!online()?'You’re offline. Answers use the portfolio on this page. '
      :enabled(1)?'AI chat is offline. Answers come from the published portfolio. '
@@ -279,7 +282,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice();},{signal});
  function clear(){
    current?.abort();current=null;stopVoice();
-   history.length=0;log.replaceChildren();suggest.replaceChildren();field.value='';
+   history.length=0;cached.clear();log.replaceChildren();suggest.replaceChildren();field.value='';
    welcome.hidden=false;scroll.scrollTop=0;message('');setBusy(false);
    if(!sheet.hidden)back();
  }
@@ -337,6 +340,10 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    for(const [code,label] of Object.entries({en:'English',bn:'বাংলা',ms:'Bahasa Melayu',hi:'हिन्दी'})){
      if(code==='en'||enabled(2))lang.add(new Option(label,language[code]));
    }
+   const prior=history.at(-1)?.lang;
+   const hint=replyLanguage(content.site)||prior||document.documentElement.lang.split('-')[0];
+   const preferred=language[hint]||language.en;
+   if([...lang.options].some(o=>o.value===preferred))lang.value=preferred;
    const start=add(body,'button','rg-record','Start microphone');start.type='button';
    const feedback=add(body,'p','rg-mic-feedback');feedback.setAttribute('role','status');
    start.onclick=()=>{
@@ -455,6 +462,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    const follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<80;
    area.querySelector('.rg-title').textContent=record.title;
    area.querySelector('.rg-text').textContent=record.answer;
+   if(Object.hasOwn(language,record.lang))area.querySelector('.rg-text').lang=record.lang;
    area.querySelector('.rg-wait').remove();area.setAttribute('aria-busy','false');
    if(record.notice)add(area,'p','rg-disclaimer',record.notice);
    if(record.action){
@@ -518,8 +526,9 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      if(!alive())return;
      const previous=enabled(3)?history.slice(-4).map(({question,answer})=>({question,answer})):[];
      const priorSubject=enabled(3)?history.at(-1)?.subject:undefined;
-     const pageSubject=pageSubjectFor(question,content,articles,location.pathname);
-     const evidence=await plan({question,history:previous,priorSubject,pageSubject,content,articles,enabled,signal:job.signal,
+     const here=location.pathname==='/'?'/'+location.hash:location.pathname;
+     const pageSubject=content.site.pixelPage!==false?pageSubjectFor(question,content,articles,here):undefined;
+     const evidence=await hybridPlan({question,history:previous,priorSubject,pageSubject,content,articles,enabled,signal:job.signal,
        readPublic:online()?undefined:async()=>null});
      if(!alive())return;
      const title=asText(evidence.title,220);
@@ -538,15 +547,22 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
        draw({title:'',answer:'Ask about a published project, skill or area of study.',links:[],suggestions:[]},area);
        return;
      }
-     if((!evidence.disabled||evidence.unmatched&&enabled(4)&&enabled(25))&&disclosed&&canCloud()){
+     const direct=evidence.instant&&content.site.pixelInstant!==false;
+     const eligible=!direct&&!evidence.disabled&&!evidence.unmatched&&disclosed&&canCloud();
+     const budget=content.site.pixelBudget!==false;
+     const cachedKey=JSON.stringify([question,record.lang,evidence.context,priorSubject,pageSubject]);
+     const hit=content.site.pixelCache!==false&&cached.get(cachedKey);
+     if(eligible&&(!budget||quietUntil<=Date.now()||hit?.until>Date.now()||!enabled(28))){
        try{
          wait.textContent=record.lang==='bn'?'Pixel লিখছে…':'Pixel is writing…';
-         const response=await cloudReply({question,priorSubject,pageSubject,projectIds:projectIds(),signal:job.signal});
+         const response=hit?.until>Date.now()?hit.response:await cloudReply({question,priorSubject,pageSubject,projectIds:projectIds(),signal:job.signal,budget});
          if(!alive())return;
          if(!response.groundedOnly){
            const answer=asText(response.answer,4500);
            if(!answer||privateDetail(answer)||restrictedQuestion(answer)||/(?:<\s*\/?\w+[\s>]|javascript:)/i.test(answer))throw Error('Unavailable');
-           if(evidence.unmatched&&response.title&&!privateDetail(response.title)){
+           // Never replace a Bengali or Hindi answer with untranslated provider output.
+           if(record.lang==='bn'&&!/[\u0980-\u09ff]/.test(answer)||record.lang==='hi'&&!/[\u0900-\u097f]/.test(answer))throw Error('Wrong language');
+           if(evidence.retrieved&&response.title&&!privateDetail(response.title)){
              record.title=ownerText(asText(response.title,180),record.lang);
              record.subject=response.subject;
              record.links=enabled(10)&&Array.isArray(response.links)?response.links.slice(0,3).flatMap(link=>{
@@ -555,13 +571,17 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
              }):[];
            }
            record.answer=ownerText(answer,record.lang);record.ai=true;
+           if(content.site.pixelCache!==false&&!(hit?.until>Date.now())){
+             if(cached.size>=16)cached.delete(cached.keys().next().value);
+             cached.set(cachedKey,{response,until:Date.now()+120000});
+           }
            record.notice=record.lang==='bn'?'AI উত্তর · গুরুত্বপূর্ণ তথ্য মূল পেজে মিলিয়ে নিন।':'AI reply · Check important details against the portfolio.';
          }
-       }catch{
+       }catch(error){
          if(!alive())return;
-         if(evidence.unmatched)record.notice='';
-         else if(enabled(28))record.notice=record.lang==='bn'?'পোর্টফোলিওর প্রকাশিত তথ্য থেকে উত্তর দেওয়া হয়েছে।':'AI is unavailable. This answer comes from the portfolio.';
-         else throw Error('Unavailable');
+         if(budget&&[429,503,504].includes(error.status))quietUntil=Date.now()+(error.status===429?60000:15000);
+         if(!enabled(28))throw Error('Unavailable');
+         record.notice=record.lang==='bn'?'পোর্টফোলিওর প্রকাশিত তথ্য থেকে উত্তর দেওয়া হয়েছে।':'From the published portfolio.';
        }
      }
      if(!alive())return;
@@ -572,7 +592,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    }catch{
      if(!alive())return;
      area.replaceChildren();area.setAttribute('aria-busy','false');
-     add(area,'p','rg-text','I couldn’t get an answer just now.');
+     add(area,'p','rg-text',locale(question)==='bn'?'এখন উত্তর দেওয়া যায়নি। আরেকবার চেষ্টা করুন।':'I couldn’t get an answer just now.');
      const retry=add(area,'button','rg-open','Try again');retry.type='button';
      retry.setAttribute('aria-describedby','pixel-privacy');
      retry.onclick=()=>{
@@ -607,11 +627,14 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    btn('mic').hidden=!enabled(8)||!Speech||preview;
    if(enabled(8)&&synth)synth.getVoices();
  }
- let checkedAt=0;
+ // A newly loaded page already has fresh public content. Skip the old
+ // blocking pair of round trips on every first question. Long-lived tabs
+ // revalidate after 30s and discard answers tied to a different snapshot.
+ let checkedAt=Date.now()-Math.min(60000,performance.now());
  async function refresh(cancel,area){
    // Refresh public sources only after an intentional question. Never block
    // opening the chat, and never send a draft to a service during this check.
-   if(!enabled(21)||preview||!online()||Date.now()-checkedAt<60000)return;
+   if(!enabled(21)||content.site.pixelSync===false||preview||!online()||Date.now()-checkedAt<30000)return;
    const controller=new AbortController(),abort=()=>controller.abort();
    const timer=setTimeout(abort,3200);
    cancel.addEventListener('abort',abort,{once:true});
@@ -630,10 +653,10 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      }
      content=fresh;
      if(!visiblePage(content,'articles'))articles=[];
-     else if(Array.isArray(stories.value))articles=stories.value;
+     else articles=Array.isArray(stories.value)?stories.value:[];
      const snapshot=JSON.stringify([content,articles]);
      if(session.snapshot!==snapshot){
-       history.length=0;session.snapshot=snapshot;
+       history.length=0;cached.clear();session.snapshot=snapshot;
        log.replaceChildren(area.parentElement);
        renderControls();
      }

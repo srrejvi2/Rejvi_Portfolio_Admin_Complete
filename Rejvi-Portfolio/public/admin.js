@@ -281,7 +281,7 @@ function shell(){
  if(current==='Overview'&&content.site.guideMaster!==false&&content.site.guide34!==false){
   // Check at Overview only. No background polling or access after sign-out.
   ready.then(async()=>{
-   const {watchSecurity}=await import('./studio-ai.js?v=29');
+   const {watchSecurity}=await import('./studio-ai.js?v=30');
    if(view.isConnected&&sessionActive)await watchSecurity(view,api,go);
   }).catch(()=>{ /* An optional review must not block Studio. */ });
  }
@@ -791,8 +791,8 @@ function collectionField(key,item,name,label){
 
 async function render(){const v=document.querySelector('#view');if(!v)return;
  if(current==='AI Control Center'){
-  const {mountStudio}=await import('./studio-ai.js?v=29');
-  if(v.isConnected&&sessionActive)closeAI=mountStudio(v,{site:content.site,api,changed,go,check,panel,select});
+  const {mountStudio}=await import('./studio-ai.js?v=30');
+  if(v.isConnected&&sessionActive)closeAI=mountStudio(v,{site:content.site,content,articles,api,changed,go,check,panel,select});
   return;
  }
  if(current==='Security')return renderSecurity(v);

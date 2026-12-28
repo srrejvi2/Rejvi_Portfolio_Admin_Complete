@@ -1,5 +1,6 @@
 import {esc} from './shared.js';
 import {matchDescription} from './workbench.js';
+import {enginePanel,mountKnowledge,paintHealth} from './pixel-studio.js';
 
 // Changes here go through Studio's normal Save website / revision checks.
 // The private reviews never run model inference on account or analytics records.
@@ -332,9 +333,9 @@ export function providerStatus(info){
  return `${provider} configured. ${usage}`+(info.provider==='gemini'?'':' '+setup);
 }
 
-export function mountStudio(view,{site,api,changed,go,check,panel,select}){
+export function mountStudio(view,{site,content,articles,api,changed,go,check,panel,select}){
  if(!document.getElementById('studio-ai-styles')){
-  const sheet=document.createElement('link');sheet.id='studio-ai-styles';sheet.rel='stylesheet';sheet.href='/studio-ai.css?v=29';document.head.append(sheet);
+  const sheet=document.createElement('link');sheet.id='studio-ai-styles';sheet.rel='stylesheet';sheet.href='/studio-ai.css?v=30';document.head.append(sheet);
  }
  const enabled=n=>site[flag(n)]!==false;
  const master=()=>site.guideMaster!==false;
@@ -353,7 +354,7 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  <summary>Advanced controls</summary>
  <p>Pixel answers visitor questions using published portfolio information. Private Studio reviews stay separate from the chat.</p>
  <div class="admin-columns">
- <div>${check('Automatic AI replies','guideCloud',site.guideCloud===true)}
+ <div>${check('Use Gemini for online answers','guideCloud',site.guideCloud===true)}
  <small>Visitors can ask directly. Switch 28 keeps the portfolio guide available if the AI service is busy.</small>
  <p data-quota role="status">Checking the configured service…</p>
  ${button('Refresh usage','data-refresh-quota')}</div>
@@ -367,10 +368,12 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  ${check('Show the visitor guide','assistantEnabled',site.assistantEnabled!==false)}
  ${check('Enable AI features','guideMaster',master())}
  <p data-status role="status"></p>
- <p>Use Save website to publish. Open Advanced controls to check usage and limits.</p>
+ <p>Use Save website to apply changes. Open Advanced controls to set the daily limit for online answers.</p>
  </section>
  <div class="ai-choice" role="group" aria-label="AI Control Center views">
  ${button('Feature switches','data-ai-view="settings" aria-pressed="true"')}
+ ${button('Answer engine','data-ai-view="engine" aria-pressed="false"')}
+ ${button('Knowledge','data-ai-view="knowledge" aria-pressed="false"')}
  ${button('Private tools','data-ai-view="private" aria-pressed="false"')}
  ${button('Questions & answers →','data-go="FAQs"')}
  </div>
@@ -379,6 +382,8 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  <div class="admin-columns ai-switches"><div>${groups[0]}${groups[2]}</div><div>${groups[1]}${groups[3]}</div></div>
  <p class="notice">Pixel uses published content from visible pages. You can show or hide Advanced controls with switch 36 in Private Studio tools.</p>
  </div>
+ <div data-ai-engine hidden>${enginePanel(site,select)}</div>
+ <div data-ai-knowledge hidden></div>
  <div data-ai-private hidden>
  <section class="panel"><header class="panel-heading"><h2>Private tools</h2>
  <p>Review saved public text or account summaries in this tab. These tools never publish edits or send reports automatically.</p></header>
@@ -393,22 +398,30 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  const advancedBox=get('[data-ai-settings]');
  const settings=get('[data-ai-settings-page]'),privatePage=get('[data-ai-private]');
  const privateTab=get('[data-ai-view="private"]');
+ const engine=get('[data-ai-engine]'),knowledge=get('[data-ai-knowledge]');
+ const pages={settings,engine,knowledge,private:privatePage};
+ const notes=mountKnowledge(knowledge,{site,content,articles,api,changed});
+ const health=get('[data-pixel-health]'),reload=get('[data-pixel-refresh]'),rebuild=get('[data-pixel-rebuild]');
  const review=get('[data-review-tool]'),run=get('[data-run-review]'),cancel=get('[data-cancel-review]'),output=get('[data-output]');
  function stop(){
   job?.abort();job=null;
   output.replaceChildren();run.disabled=!review.value;cancel.hidden=true;
  }
- function switchPage(privateMode){
+ function switchPage(key){
+  if(!Object.hasOwn(pages,key)||key==='private'&&!master())return;
   stop();
-  settings.hidden=privateMode;privatePage.hidden=!privateMode;
-  get('[data-ai-view="settings"]').setAttribute('aria-pressed',String(!privateMode));
-  privateTab.setAttribute('aria-pressed',String(privateMode));
+  for(const [name,page] of Object.entries(pages)){
+   page.hidden=key!==name;
+   get('[data-ai-view="'+name+'"]').setAttribute('aria-pressed',String(name===key));
+  }
+  if(key==='engine'&&enabled(36)&&!refresh.disabled)refreshUsage();
+  if(key==='knowledge')notes.refresh();
  }
  function reflect(){
   const selected=names.filter((_,i)=>enabled(i+1)).length;
   const guide=site.assistantEnabled===false?'The visitor guide is hidden.':
     !master()||!enabled(1)?'The portfolio guide remains available from the menu.':
-    site.guideCloud===true?'Pixel uses published portfolio information.':'Automatic AI replies are off.';
+    site.guideCloud===true?'Pixel uses published portfolio information.':'Online AI is off. Pixel can use the local guide.';
   get('[data-status]').textContent=`${master()?selected+' of 36 selected.':'AI features are paused. Your selections are kept.'} ${guide}`;
   let i=0;
   guideGroups.forEach(([,items],n)=>{
@@ -416,6 +429,7 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
    get(`[data-selected="${n}"]`).textContent=`${count} of ${items.length} selected`;
   });
   advancedBox.hidden=!enabled(36);
+  health.hidden=!enabled(36);
   cloud.disabled=!cloudReady&&!cloud.checked;
   const last=review.value;
   review.innerHTML=names.slice(28,35).map((name,i)=>enabled(i+29)?`<option value="${i+29}">${esc(name)}</option>`:'').join('');
@@ -423,23 +437,29 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
   review.disabled=!review.value;
   run.disabled=!master()||!review.value;
   privateTab.disabled=!master();
-  if(!master()&&!privatePage.hidden)switchPage(false);
+  if(!master()&&!privatePage.hidden)switchPage('settings');
   get('[data-review-hint]').textContent=toolInfo[Number(review.value)-29]||'Select at least one private review using switches 29–35.';
  }
- async function refreshUsage(){
+ async function refreshUsage(reindex=false){
   const id=++serial;
-  refresh.disabled=true;
+  refresh.disabled=reload.disabled=rebuild.disabled=true;
+  const status=get('[data-engine-status]');
+  status.textContent=reindex?'Rebuilding from published pages…':'Checking service status…';
   try{
-   const info=await api('admin/guide-info');
+   const info=reindex?await api('admin/pixel-rebuild','POST',{}):await api('admin/guide-info');
    if(!view.isConnected||serial!==id)return;
    cloudReady=info.cloudReady===true&&info.provider!=='none';
    quota.textContent=providerStatus(info);
+   paintHealth(health,info,quota.textContent);
+   status.textContent=reindex?'Rebuilt from the saved website.':'';
   }catch{
    if(!view.isConnected||serial!==id)return;
    cloudReady=false;
    quota.textContent='Service status unavailable. Refresh to try again.';
+   status.textContent=reindex?'Could not rebuild the index. Save your changes and try again.':quota.textContent;
+   get('[data-engine-readout]').replaceChildren();
   }finally{
-   if(serial===id){cloud.disabled=!cloudReady&&!cloud.checked;refresh.disabled=false;}
+   if(serial===id){cloud.disabled=!cloudReady&&!cloud.checked;refresh.disabled=reload.disabled=rebuild.disabled=false;}
   }
  }
  for(const input of view.querySelectorAll('[data-field]')){
@@ -452,13 +472,14 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
   };
   if(input.type==='number')input.onblur=()=>{if(!input.validity.valid)input.value=String(site[key]??(key==='guideDaily'?100:6));};
  }
- refresh.onclick=refreshUsage;
+ refresh.onclick=reload.onclick=()=>refreshUsage();
+ rebuild.onclick=()=>refreshUsage(true);
  advancedBox.ontoggle=()=>{if(advancedBox.open&&!advancedBox.hidden&&!refresh.disabled)refreshUsage();};
  view.onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
   if(['Security','Analytics','FAQs'].includes(b.dataset.go))go(b.dataset.go);
-  if(b.dataset.aiView)switchPage(b.dataset.aiView==='private'&&master());
+  if(b.dataset.aiView)switchPage(b.dataset.aiView);
   if(b.hasAttribute('data-print-report'))window.print();
  };
  review.onchange=()=>{
@@ -482,5 +503,5 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
   }
  };
  reflect();
- return ()=>{serial++;stop();view.onclick=null;};
+ return ()=>{serial++;notes.close();stop();view.onclick=null;};
 }

@@ -55,3 +55,33 @@
 .ai-studio .ai-choice .button[data-go]{margin-inline-start:auto}
 .ai-master .toggle-row+.toggle-row{padding-top:12px}
 @media(max-width:540px){.ai-studio .ai-choice .button[data-go]{flex-basis:100%}}
+
+/* The engine and knowledge editors are scoped to the AI Control Center. */
+.ai-studio [data-ai-engine],.ai-studio [data-ai-knowledge] {overflow-wrap:anywhere}
+.ai-engine-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 14px;margin:0 0 12px;border-block:1px solid var(--line);padding:16px 0}
+.ai-engine-stats dt {font-size:.8rem;color:var(--muted);line-height:1.45}
+.ai-engine-stats dd {font:500 1.45rem/1.25 var(--heading);margin:5px 0 0;font-variant-numeric:tabular-nums}
+.ai-studio [data-pixel-health] .ai-action,.ai-studio [data-ai-knowledge] .ai-action {margin-top:18px}
+.ai-studio [data-ai-knowledge] .ai-action label {max-width:none;min-width:min(175px,100%)}
+.ai-studio [data-ai-knowledge] :is(select,input,textarea),.ai-studio [data-ai-engine] select {max-width:100%}
+.ai-studio [data-ai-knowledge] input[type=file] {padding:10px 8px}
+.ai-engine-switches {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px}
+.ai-engine-switches .toggle-row small {margin-top:4px}
+.ai-import {margin:18px 0;padding:14px;background:var(--soft);border-radius:4px}
+.ai-import summary {font-weight:600;font-size:.94rem;cursor:pointer;line-height:1.5}
+.ai-import p {font-size:.85rem;margin:12px 0}
+.ai-import [data-pixel-read] {margin-bottom:14px}
+.ai-import [data-pixel-visual]:not(:empty) {margin:10px 0}
+.ai-note .ai-note-actions {display:flex;justify-content:flex-end;margin-top:18px}
+.ai-studio :is([data-engine-status],[data-pixel-progress],[data-pixel-visual]):empty {display:none}
+@media (max-width:820px){
+ .ai-engine-stats {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ai-engine-switches {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:540px){
+ .ai-studio .ai-choice .button[data-ai-view] {flex:1 1 calc(50% - 6px)}
+ .ai-studio [data-ai-knowledge] .ai-action label {flex-basis:100%}
+ .ai-studio :is([data-ai-knowledge],[data-ai-engine]) .button {white-space:normal}
+ .ai-studio [data-ai-engine] .ai-action .button {flex:1}
+ .ai-studio .ai-note .field-grid {grid-template-columns:minmax(0,1fr);gap:16px}
+}
