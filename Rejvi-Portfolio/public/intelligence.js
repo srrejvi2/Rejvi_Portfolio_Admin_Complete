@@ -10,8 +10,8 @@ const notes=new Map([
   ["bluetooth-mesh",{
     source:{"storage": "A cache of the 100 most recent message identifiers helps a device recognise repeated packets.", "approach": "I gave each message an identifier and a hop limit. Each relay checks a short history of recent identifiers, passes on unseen messages and reduces the remaining budget. A QR code helps pair identities."},
     topics:/\b(?:duplicates?|repeated|cache|remembered|how many ids)\b|একই বার্তা|ডুপ্লিকেট|ক্যাশ/iu, expand:false,
-    en:"Each device checks an incoming message ID against the last 100 IDs it has seen. A match indicates a repeat. This check is separate from the hop limit, which controls how far a message travels.",
-    bn:"ফোনটি নতুন বার্তার আইডি সর্বশেষ ১০০টি আইডির সঙ্গে মিলিয়ে দেখে। মিললে সেটি একই বার্তার আরেকটি কপি। হপ লিমিটের কাজ আলাদা, সেটি বার্তা কত ধাপ যাবে তা ঠিক করে।"
+    en:"Each Bluetooth relay checks the incoming message ID against the last 100 IDs it has seen. It skips duplicates. For a new message, each relay reduces the remaining hop count by one. When the count reaches zero, forwarding stops.",
+    bn:"প্রতিটি ফোন বার্তার আইডি তার দেখা সর্বশেষ ১০০টি আইডির সঙ্গে মিলিয়ে দেখে। একই বার্তা আবার পেলে সেটি আর পাঠায় না। নতুন বার্তা এক ফোন থেকে পরের ফোনে যাওয়ার সময় বাকি ধাপের সংখ্যা এক করে কমে। শূন্যে পৌঁছালে বার্তাটি আর এগোয় না।"
   }],
   ["sr-browser",{
     source:{"storage": "Groups describe the local workspace. A shared link only carries a page address."},
