@@ -1,3 +1,4 @@
+import {articleBodyForReading} from './public/editorial.js';
 import {getGitHub} from './github.mjs';
 import {eligible,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
 import {throttle} from './security.mjs';
@@ -218,7 +219,7 @@ ${items.join('\n')}
  const mediaInUse=url=>{const contentJson=db.prepare('SELECT json FROM content WHERE id=1').get()?.json||'';if(contentJson.includes(url))return true;return !!db.prepare('SELECT 1 FROM articles WHERE cover=? OR body LIKE ? LIMIT 1').get(url,'%'+url+'%');};
  if(path==='/api/admin/media'&&req.method==='GET'){const files=(await listMedia()).map(file=>({...file,inUse:mediaInUse(file.url)}));return send(200,files.sort((a,b)=>String(b.created).localeCompare(String(a.created))));}
  const mediaDelete=path.match(/^\/api\/admin\/media\/([a-f0-9]+\.(?:png|jpg|webp|pdf))$/);
- if(mediaDelete&&req.method==='DELETE'){const b=await readBody(req),name=mediaDelete[1],file=(await listMedia()).find(x=>x.name===name);if(!file)fail(404,'File not found.');const inUse=mediaInUse(file.url);if(inUse&&!b.force)fail(409,'This file is still used on the website. Remove its reference first, or confirm permanent deletion.');if(!await removeMedia(name))fail(404,'File not found.');return send(200,{ok:true,url:file.url,inUse});}
+ if(mediaDelete&&req.method==='DELETE'){await readBody(req);const name=mediaDelete[1],file=(await listMedia()).find(x=>x.name===name);if(!file)fail(404,'File not found.');const inUse=mediaInUse(file.url);if(inUse)fail(409,'This file is still in use. Replace or unlink it first, then save your changes.');if(!await removeMedia(name))fail(404,'File not found.');return send(200,{ok:true,url:file.url,inUse});}
  if(path==='/api/admin/messages'&&req.method==='GET')return send(200,db.prepare('SELECT * FROM messages ORDER BY id DESC LIMIT 1000').all());
  const mid=path.match(/^\/api\/admin\/messages\/(\d+)$/);
  if(mid&&req.method==='PATCH'){const b=await readBody(req);if(!['unread','read','archived'].includes(b.status))fail(400,'Invalid status.');db.prepare('UPDATE messages SET status=? WHERE id=?').run(b.status,Number(mid[1]));return send(200,{ok:true});}
@@ -277,7 +278,7 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  let file;if(/^\/documents\/[a-zA-Z0-9_.-]+\.pdf$/.test(path))file=resolve(root,'public',path.slice(1));else if(/^\/article-media\/[a-z0-9-]+\.(?:png|jpg|webp)$/.test(path))file=resolve(root,'public',path.slice(1));else if(!remoteStorage&&/^\/uploads\/[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(path))file=resolve(dataDir,path.slice(1));else {
  const allowed={'/':'index.html','/admin':'admin.html','/admin/':'admin.html','/style.css':'style.css','/app.js':'app.js','/admin.js':'admin.js','/favicon.png':'favicon.png','/brand/SR_Rejvi_logo.png':'brand/SR_Rejvi_logo.png','/robots.txt':'robots.txt','/schema.js':'schema.js','/shared.js':'shared.js','/admin.css':'admin.css','/sw.js':'sw.js','/fonts/bengali-400.woff2':'fonts/bengali-400.woff2','/fonts/bengali-600.woff2':'fonts/bengali-600.woff2','/fonts/bengali-700.woff2':'fonts/bengali-700.woff2'};
  for(const name of ['device.js','journey.js','lab.js','workbench.js','showcase.css','academic.js','cases.js','tools.js','qr.js','catalog.js','engravings.js','academic.css','cases.css','tools.css','classic.css','dm-sans.woff2','newsreader.woff2','newsreader-italic.woff2','manifest.webmanifest'])allowed['/'+name]=name;
- for(const name of ['studio-ai.js','studio-ai.css','guide.js','guide.css','evidence.js','intelligence.js'])allowed['/'+name]=name;
+ for(const name of ['editorial.js','studio-ai.js','studio-ai.css','guide.js','guide.css','evidence.js','intelligence.js'])allowed['/'+name]=name;
  if(path==='/inference-worker.js'||path.startsWith('/local-model/'))return send(410,{error:'Resource retired.'});
  let selected=allowed[path];let pageTitle='',description='',articleBody='';
  if(!selected){const c=getContent();const pg=c.pages.find(p=>p.visible&&('/'+p.slug)===path);const pr=path.match(/^\/projects\/([\w-]+)$/);const ar=path.match(/^\/articles\/([a-z0-9-]+)$/);
@@ -285,7 +286,7 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  else if(available(c,path.slice(1))){selected='index.html';pageTitle=editions[path.slice(1)];}
  else if(path==='/privacy'){selected='index.html';pageTitle=c.copy.privacyTitle;}
  else if(pr&&c.pages.find(p=>p.id==='work')?.visible){const p=c.projects.find(p=>p.id===pr[1]&&p.published);if(p){selected='index.html';pageTitle=p.title;description=p.description;}}
- else if(ar&&c.pages.find(p=>p.id==='articles')?.visible){const a=db.prepare("SELECT * FROM articles WHERE slug=? AND status='published'").get(ar[1]);if(a){selected='index.html';pageTitle=a.title;description=a.excerpt;articleBody=a.body;}}
+ else if(ar&&c.pages.find(p=>p.id==='articles')?.visible){const a=db.prepare("SELECT * FROM articles WHERE slug=? AND status='published'").get(ar[1]);if(a){selected='index.html';pageTitle=a.title;description=a.excerpt;articleBody=articleBodyForReading(a);}}
  if(!selected){res.statusCode=404;selected='index.html';pageTitle=c.copy.notFoundTitle;}
  }
  if(selected==='index.html'){
