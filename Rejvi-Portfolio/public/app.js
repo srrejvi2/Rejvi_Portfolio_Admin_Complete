@@ -19,15 +19,82 @@ function applyVisitorTheme(mode=preview?previewTheme:localStorage.getItem('rejvi
  return normalized;
 }
 let selectedLanguage=localStorage.getItem('rejvi-language')||'en';
-const translationOriginals=new WeakMap();let translating=false;
+const translationOriginals=new WeakMap();
 const translatableNode=node=>{const parent=node.parentElement;if(!parent)return false;const text=node.nodeValue||'';if(!text.trim()||text.trim().length<2)return false;if(parent.closest('#visitor-tools,[translate=no],.pixel-launch,.rg-guide,.brand,.pet-shell,.pet-rush-layer,script,style,noscript,code,pre,textarea,input,select,option,[contenteditable]'))return false;return true;};
 function collectTranslatableNodes(){const roots=['#header','#main','#footer','#special-event'].map(x=>document.querySelector(x)).filter(Boolean),nodes=[];for(const root of roots){const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while(n=walker.nextNode())if(translatableNode(n))nodes.push(n);}return nodes;}
 function restoreEnglish(){for(const node of collectTranslatableNodes()){const original=translationOriginals.get(node);if(original!==undefined)node.nodeValue=original;}document.documentElement.lang='en';selectedLanguage='en';localStorage.setItem('rejvi-language','en');}
-async function translatePage(lang=selectedLanguage,{quiet=false}={}){if(translating)return;lang=languages.some(x=>x[0]===lang)?lang:'en';selectedLanguage=lang;localStorage.setItem('rejvi-language',lang);const select=document.querySelector('#translation-language');if(select&&select.value!==lang)select.value=lang;if(lang==='en'){restoreEnglish();if(!quiet)toast('Language: English');return;}const nodes=collectTranslatableNodes();if(!nodes.length)return;for(const node of nodes)if(!translationOriginals.has(node))translationOriginals.set(node,node.nodeValue);const unique=[],index=new Map();for(const node of nodes){const text=translationOriginals.get(node);if(!index.has(text)){index.set(text,unique.length);unique.push(text);}}translating=true;document.documentElement.classList.add('translating');try{const result={translations:[]};
- for(let i=0;i<unique.length;i+=100){
-  const part=await api('translate','POST',{lang,texts:unique.slice(i,i+100)});
-  result.translations.push(...part.translations);
- }if(!Array.isArray(result.translations)||result.translations.length!==unique.length)throw Error('Translation service returned an incomplete response.');for(const node of nodes){const original=translationOriginals.get(node),i=index.get(original);if(i!==undefined)node.nodeValue=result.translations[i]||original;}document.documentElement.lang=lang;if(!quiet)toast(`Language: ${languages.find(x=>x[0]===lang)?.[1]||lang}`);}catch(e){if(!quiet)toast(e.message||'Translation failed. Please try again.');}finally{translating=false;document.documentElement.classList.remove('translating');}}
+// Keep the protected heading, title and accessible labels in sync with the language.
+// Changing just the text nodes preserves the animated underline and the logo.
+let sourceTitle='', translationRun=0;
+function syncName(lang){
+ if(content.profile.name!==ownerEnglish)return;
+ const bn=lang==='bn', name=bn?ownerBengali:ownerEnglish;
+ document.title=ownerText(sourceTitle,lang);
+ const heading=$('.lead-copy h1');
+ if(heading){
+  const parts=name.split(' ');
+  heading.querySelector('em').firstChild.nodeValue=parts.pop();
+  heading.querySelector(':scope > span').textContent=parts.join(' ');
+  heading.lang=bn?'bn':'en';
+ }
+ const image=$('.face-image'),home=$('.mast .identity'),logo=$('.mast .identity img');
+ if(image)image.alt=name;
+ if(home)home.setAttribute('aria-label',name+(bn?' হোম':' home'));
+ if(logo&&content.site.brand===ownerEnglish)logo.alt=name;
+}
+function rememberText(node){
+ if(!translationOriginals.has(node))translationOriginals.set(node,node.nodeValue);
+ return translationOriginals.get(node);
+}
+function syncResumeName(doc){
+ const node=doc.querySelector('.ac-cv > h2')?.firstChild;
+ if(node&&node.nodeType===Node.TEXT_NODE&&selectedLanguage==='bn'&&!preview&&content.site.translate)
+   node.nodeValue=ownerText(rememberText(node),'bn');
+}
+async function translatePage(lang=selectedLanguage,{quiet=false}={}){
+ const run=++translationRun;
+ lang=languages.some(x=>x[0]===lang)?lang:'en';
+ selectedLanguage=lang;
+ localStorage.setItem('rejvi-language',lang);
+ const select=$('#translation-language'),root=document.documentElement;
+ if(select&&select.value!==lang)select.value=lang;
+ syncName(lang);
+ if(lang==='en'){
+  root.classList.remove('translating');
+  restoreEnglish();
+  if(!quiet)toast('Language: English');
+  return;
+ }
+ const nodes=collectTranslatableNodes(),unique=[],index=new Map();
+ for(const node of nodes){
+  const text=rememberText(node),label=ownerLabel(text,lang);
+  if(label!==undefined){node.nodeValue=label;continue;}
+  if(!index.has(text)){index.set(text,unique.length);unique.push(text);}
+ }
+ root.classList.add('translating');
+ try{
+  const translations=[];
+  for(let i=0;i<unique.length;i+=100){
+   const part=await api('translate','POST',{lang,texts:unique.slice(i,i+100)});
+   if(run!==translationRun)return;
+   translations.push(...part.translations);
+  }
+  if(translations.length!==unique.length)throw Error('Translation service returned an incomplete response.');
+  for(const node of nodes){
+   const original=translationOriginals.get(node),i=index.get(original);
+   if(i===undefined||!node.isConnected)continue;
+   const translated=translations[i]||original;
+   node.nodeValue=ownerText(original,lang)!==original?ownerText(translated,lang):translated;
+  }
+  root.lang=lang;
+  if(!quiet)toast('Language: '+(languages.find(x=>x[0]===lang)?.[1]||lang));
+ }catch(e){
+  if(run===translationRun&&!quiet)toast(e.message||'Translation failed. Please try again.');
+ }finally{
+  if(run===translationRun)root.classList.remove('translating');
+ }
+}
+
 function mountVisitorTools(){document.querySelector('#visitor-tools')?.remove();if(!content.site.visitorTheme&&!content.site.translate)return;const wrap=document.createElement('div');wrap.id='visitor-tools';wrap.className='visitor-tools';let html='';if(content.site.visitorTheme)html+=`<button id="theme-tool" aria-label="Change appearance" title="Change appearance">◐</button>`;if(content.site.translate)html+=`<button id="translate-tool" aria-label="Translate this website" title="Translate">文</button><div id="translate-panel" class="visitor-panel" hidden><label for="translation-language">Translate this website</label><select id="translation-language" aria-label="Website language">${languages.map(([code,label])=>`<option value="${esc(code)}" ${selectedLanguage===code?'selected':''}>${esc(label)}</option>`).join('')}</select><div class="translation-status" aria-live="polite">Translation stays on srrejvi.com.</div></div>`;wrap.innerHTML=html;document.body.append(wrap);if(content.site.visitorTheme){let mode=applyVisitorTheme();wrap.querySelector('#theme-tool').onclick=()=>{mode=mode==='auto'?'dark':mode==='dark'?'light':'auto';applyVisitorTheme(mode);toast(`Appearance: ${mode}`);};}if(content.site.translate){const panel=wrap.querySelector('#translate-panel'),selector=wrap.querySelector('#translation-language');wrap.querySelector('#translate-tool').onclick=()=>{panel.hidden=!panel.hidden;};selector.onchange=async()=>{selector.disabled=true;const status=panel.querySelector('.translation-status');status.textContent='Translating…';await translatePage(selector.value);status.textContent=selector.value==='en'?'Showing original English.':'Translated automatically. You can switch language anytime.';selector.disabled=false;};}}
 async function api(path,method='GET',data){
  const read=method==='GET'?new AbortController():null;
@@ -78,7 +145,7 @@ function maintenancePage(){const s=content.site,p=content.profile,logo=(s.logo&&
 function notFound(){return `<section class="wrap page-head"><h1>${esc(t('notFoundTitle'))}</h1><p>${esc(t('notFoundText'))}</p><a class="button primary" href="/" data-route>${esc(t('backHome'))}</a></section>`;}
 import {articleBodyForReading} from './editorial.js';
 import {plate,seal} from './engravings.js';
-import {available,editions,forReaders} from './catalog.js';
+import {available,editions,forReaders,ownerEnglish,ownerBengali,ownerText,ownerLabel} from './catalog.js';
 import {mountTools,githubPage} from './tools.js?v=29';
 import {mountCase,casePage,comparisonPage,skillsPage} from './cases.js';
 import {mountAcademic,academicPage} from './academic.js';
@@ -413,7 +480,7 @@ async function render(){
  routeCleanup=()=>cleanup.forEach(fn=>fn());
  main.innerHTML=html||notFound();
  const name=content.profile.name,title=article?.title||project?.title||pg?.label||editions[key]||main.querySelector('h1')?.textContent;
- document.title=path==='/'?name+' — '+content.site.title:title+' — '+name;
+ document.title=sourceTitle=path==='/'?name+' — '+content.site.title:title+' — '+name;
  if(content.site.maintenance){
    const {theme,accent,visitorTheme}=content.site;
    const root=document.documentElement;
@@ -421,7 +488,13 @@ async function render(){
    root.dataset.uiStyle=content.site.uiStyle==='neumorphism'?'neumorphism':'classic';
    if(!visitorTheme)delete root.dataset.visitorTheme;
    syncThemeColor();
-   $('#header').replaceChildren();$('#footer').replaceChildren();return;
+   $('#header').replaceChildren();$('#footer').replaceChildren();
+   if(!preview&&selectedLanguage==='bn'){
+     syncName('bn');
+     const note=main.querySelector('.maintenance-card small');
+     if(note)note.textContent=ownerLabel(note.textContent,'bn')??ownerText(note.textContent,'bn');
+   }
+   return;
  }
  frame(cleanup);mountTools(content,articles,cleanup);
  const launch=()=>{
@@ -439,7 +512,7 @@ async function render(){
  const updateMotion=observeMotion(main,cleanup);
  updateMotion();
  if(project||['compare','skills'].includes(key))mountCase(main,content,cleanup);
- if(main.querySelector('[data-ac-page]'))mountAcademic(main,content,cleanup);
+ if(main.querySelector('[data-ac-page]'))mountAcademic(main,content,cleanup,syncResumeName);
  track(cleanup,article,project);
  if(allowsMotion()&&pg?.id!=='home'&&main.animate)main.animate([{opacity:.6,transform:'translateY(4px)'},{opacity:1,transform:'none'}],{duration:230});
  if(pg?.id==='work'||pg?.id==='articles'){

@@ -1,4 +1,4 @@
-import {available, editions} from './catalog.js';
+import {available, editions, ownerText} from './catalog.js';
 import {plan, restrictedQuestion, pageSubjectFor} from './evidence.js?v=29';
 import {pixelMark} from './tools.js?v=29';
 import {cloudReply} from './intelligence.js?v=29';
@@ -509,7 +509,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    try{
      if(blocked){
        const reply=/[\u0980-\u09ff]/.test(question)
-         ?'আমি রেজভীর প্রকাশিত কাজ, পড়াশোনা ও গবেষণা নিয়ে প্রশ্নের উত্তর দিতে পারি।'
+         ?'আমি রিজভীর প্রকাশিত কাজ, পড়াশোনা ও গবেষণা নিয়ে প্রশ্নের উত্তর দিতে পারি।'
          :'I can help with Rejvi’s public projects, studies and research. What would you like to explore?';
        draw({title:'',answer:reply,links:[],suggestions:[]},area);
        return;
@@ -526,7 +526,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      const action=enabled(7)&&evidence.action&&resolve(evidence.action.url,content,articles);
      const links=enabled(10)?(evidence.links||[]).slice(0,8).flatMap(link=>{
        const item=resolve(link.url,content,articles);
-       return item&&!privateDetail(link.title||'')?[{...item,title:asText(link.title,140)||'Source'}]:[];
+       return item&&!privateDetail(link.title||'')?[{...item,title:ownerText(asText(link.title,140),evidence.lang)||'Source'}]:[];
      }):[];
      const record={
        question,title,subject:evidence.subject,answer:asText(evidence.answer,9500),links,lang:evidence.lang||'en',
@@ -547,14 +547,14 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
            const answer=asText(response.answer,4500);
            if(!answer||privateDetail(answer)||restrictedQuestion(answer)||/(?:<\s*\/?\w+[\s>]|javascript:)/i.test(answer))throw Error('Unavailable');
            if(evidence.unmatched&&response.title&&!privateDetail(response.title)){
-             record.title=asText(response.title,180);
+             record.title=ownerText(asText(response.title,180),record.lang);
              record.subject=response.subject;
              record.links=enabled(10)&&Array.isArray(response.links)?response.links.slice(0,3).flatMap(link=>{
                const hit=resolve(link?.url,content,articles),name=asText(link?.title,140);
-               return hit&&name&&!privateDetail(name)?[{...hit,title:name}]:[];
+               return hit&&name&&!privateDetail(name)?[{...hit,title:ownerText(name,record.lang)}]:[];
              }):[];
            }
-           record.answer=answer;record.ai=true;
+           record.answer=ownerText(answer,record.lang);record.ai=true;
            record.notice=record.lang==='bn'?'AI উত্তর · গুরুত্বপূর্ণ তথ্য মূল পেজে মিলিয়ে নিন।':'AI reply · Check important details against the portfolio.';
          }
        }catch{
