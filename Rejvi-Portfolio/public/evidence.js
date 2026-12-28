@@ -1,6 +1,7 @@
 // Retrieval and navigation stay independent of model output. Only the public catalogue
 // can supply a destination. The UI asks the visitor before following an action.
 import {available, ownerText, ownerEnglish, ownerBengali} from './catalog.js';
+import * as explanations from './intelligence.js?v=31';
 import {articleBodyForReading} from './editorial.js';
 import {matchDescription} from './workbench.js';
 
@@ -567,7 +568,8 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
   const ordered=[...new Set([...picks,...featured,...projects])];
   const focus=picks[0];
   const nav=banglish&&/\b(?:khulo|khulun|khule (?:din|dao)|niye jao)\b/.test(q)||/\b(open|navigate|take me|go to|jump to|launch|visit|bring up|buka)\b|খোলো|খুলো|খুলে দাও|দেখাও|खोल/.test(q);
-  const wantsCompare=banglish&&/\b(?:tulona|parthokko|tulna|mil omil)\b/.test(q)||/\b(compare|comparing|comparison|vs|versus|differences?|contrast|bandingkan|perbezaan)\b|তুলনা|পার্থক্য|তফাৎ|तुलना|अंतर/.test(q);
+  const pricingQuestion=selection.length===1&&focus.id==='pricepulse'&&/\b(?:prices?|shops?|stores?)\b|দাম|দোকান|মূল্য/.test(q)&&!(/\b(?:vs|versus|another project|compare with)\b|অন্য প্রজেক্ট/.test(q));
+  const wantsCompare=!pricingQuestion&&(banglish&&/\b(?:tulona|parthokko|tulna|mil omil)\b/.test(q)||/\b(compare|comparing|comparison|vs|versus|differences?|contrast|bandingkan|perbezaan)\b|তুলনা|পার্থক্য|তফাৎ|तुलना|अंतर/.test(q));
   const wantsTechnical=/\b(architecture|architectural|design|technically|technical|algorithm|implementation|storage|store|database|security|privacy|testing|test|code|limitations?|trade offs?|roadmap|walkthrough|challenges?|how .{0,100}(work|build|implement|handle|made)|seni bina|terangkan)\b|kivabe|kibhabe|kaj kore|আর্কিটেকচার|কীভাবে|কিভাবে|কোড|নিরাপত্তা|কাজ করে|সীমাবদ্ধতা|টেস্টিং|কারিগরি|স্টোরেজ|পরীক্ষা|प्रणाली|कैसे|कोड/.test(q);
   const priorStudy=continueTopic&&related.kind==='study'&&studies.find(x=>x.id===related.id);
   const studying=banglish&&/\b(?:kothai pore|kothay poren|porashuna|poralekha)\b/.test(q)||/\b(?:academic credentials?|study kothay|pore kothay|kothay pore|porasona|where (?:does|did|is).{0,40}(?:study|studies|studying)|what (?:does|did|is).{0,40}(?:study|studying)|field of study|major|porashona)\b/.test(q);
@@ -955,6 +957,15 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
       top.length?technicalFollow(top[0]):more,null,prose&&lang!=='en'?rows(top.map(x=>projectEvidence(x,false))):'');
   }
 
+  // Keep named, approved project details ahead of the generic overview.
+  if(book&&enabled(6)&&site.pixelInstant!==false&&prose&&!wantsCompare&&!nav&&selection.length===1){
+    const overview=(wantsDepth||wantsTechnical)&&!/\b(?:roadmap|test|security|privacy|stack|testing|limitations?)\b|ভবিষ্য|পরীক্ষা|সীমাবদ্ধতা|নিরাপত্তা|কী দিয়ে/.test(q);
+    const answer=explanations.preparedAnswer?.(focus,q,lang,overview);
+    if(answer){
+      const summary=rows(answer,wantsDepth&&focus.stack&&join(t('Tools','প্রযুক্তি'),focus.stack));
+      return instant(data(focus.title,summary,[asLink(focus)],technicalFollow(focus),null,projectEvidence(focus)));
+    }
+  }
   if((wantsTechnical||(wantsDepth||followUp||contextProject||evidence)&&selection.length&&enabled(6))&&focus&&(selection.length||match.results.length||ranked[0]?.weight>=5)){
     if(!enabled(6))return blocked();
     const key=/\b(security|secure|privacy)\b|নিরাপত্তা/.test(q)?'security':

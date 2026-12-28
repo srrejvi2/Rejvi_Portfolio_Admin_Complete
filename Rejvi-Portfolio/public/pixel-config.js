@@ -4,7 +4,7 @@ export const pixelControls=[
  ['pixelSync','Knowledge sync','Refresh published information as readers ask questions.'],
  ['pixelSearch','Published sources','Find relevant passages outside the standard questions.'],
  ['pixelConcepts','Related meanings','Match equivalent phrases across languages.'],
- ['pixelInstant','Instant answers','Answer straightforward questions without a model request.'],
+ ['pixelInstant','Instant answers','Prioritize direct answers for common questions.'],
  ['pixelTour','Website overview','Explain what this site is for and where to start.'],
  ['pixelLab','Lab guide','Explain enabled tools using their published capabilities.'],
  ['pixelHistory','Follow-up context','Use the current conversation in this tab.'],
@@ -21,10 +21,10 @@ export const pixelControls=[
  ['pixelPDF','Document notes','Use reviewed text from CVs and PDFs.'],
  ['pixelScreens','Screen and diagram context','Connect visual questions to approved project notes.'],
  ['pixelCert','Certificate notes','Use reviewed award and certificate details.'],
- ['pixelCache','Answer cache','Reuse identical verified answers while their sources are current.'],
- ['pixelFallback','Local fallback','Provide a local answer when the online service fails.'],
- ['pixelBudget','Request management','Avoid repeated slow calls when the service is busy.'],
- ['pixelVerify','Evidence checks','Check generated facts against their sources. Privacy checks always apply.']
+ ['pixelCache','Answer cache','Reuse verified Studio drafts while their public sources are current.'],
+ ['pixelFallback','Local fallback','Use published information when extra sources are unavailable.'],
+ ['pixelBudget','Request management','Limit requests when the Studio drafting service is busy.'],
+ ['pixelVerify','Evidence checks','Check generated drafts against their public sources. Privacy checks always apply.']
 ];
 export const pixelFlags={...Object.fromEntries(pixelControls.map(([k])=>[k,true])),pixelSkills:true};
 const nonempty=x=>typeof x==='string'&&x.trim().length;

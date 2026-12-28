@@ -610,7 +610,7 @@ export function mountTools(content, articles, cleanup) {
       message.setAttribute('role', 'status');
       message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
       dialog.append(message);
-      import('./guide.js?v=29').then(({mountGuide}) => {
+      import('./guide.js?v=31').then(({mountGuide}) => {
         if (!dialog.open || !dialog.isConnected) return;
         return mountGuide(dialog, content, articles, { preview, signal: life.signal });
       }).catch(() => {
@@ -619,7 +619,7 @@ export function mountTools(content, articles, cleanup) {
         dialog.replaceChildren();
         dialog.innerHTML = `<div class="tool-head"><h2 id="tool-title">${hasPixel ? 'Pixel' : 'Portfolio guide'}</h2><button type="button" aria-label="Close">×</button></div>`;
         dialog.querySelector('button').onclick = () => dialog.close();
-        if (site.guide28) conversation(dialog, index, content);
+        if (site.guide28 && site.pixelFallback!==false) conversation(dialog, index, content);
         else dialog.insertAdjacentHTML('beforeend','<p class="rg-opening">The guide is unavailable. Please refresh and try again.</p>');
       });
     } else conversation(dialog, index, content);
