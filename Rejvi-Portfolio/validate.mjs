@@ -1,5 +1,5 @@
 import {randomBytes} from 'node:crypto';
-import {defaults,toolDefaults} from './defaults.mjs';
+import {defaults,toolDefaults,guideDefaults,guideFlags} from './defaults.mjs';
 import {profileFields,collections} from './public/schema.js';
 export const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 export const str=(v,max=10000)=>{if(typeof v!=='string'||v.length>max)fail(400,'Text is missing or too long.');return v.trim();};
@@ -13,9 +13,16 @@ for(const f of Object.keys(profileFields))c.profile[f]=valField(f,data.profile[f
 if(!c.profile.name||!c.profile.headline)fail(400,'Profile name and headline are required.');if(c.profile.email&&!email(c.profile.email))fail(400,'Invalid public email.');
 for(const [k,v] of Object.entries(defaults.site)){if(Array.isArray(v))continue;c.site[k]=typeof v==='boolean'?data.site[k]===true:valField(k,data.site[k]??v);}
 // Older editor tabs and snapshots may omit controls added in later releases.
-for(const [key,initial] of Object.entries(toolDefaults)){
+for(const [key,initial] of Object.entries({...toolDefaults,...guideFlags})){
  if(!Object.hasOwn(data.site,key))c.site[key]=previous.site?.[key]??initial;
  else if(typeof data.site[key]!=='boolean')fail(400,'Use a switch to set the tool visibility.');
+ else c.site[key]=data.site[key];
+}
+for(const key of ['guideRate','guideDaily','guideStyle']){
+ const v=Object.hasOwn(data.site,key)?data.site[key]:previous.site?.[key]??guideDefaults[key];
+ if(key==='guideStyle'?!['balanced','concise','technical'].includes(v):
+    !Number.isInteger(v)||v<1||v>(key==='guideDaily'?1000:20))fail(400,'Invalid guide settings.');
+ c.site[key]=v;
 }
 if(!['blue','violet','teal','rose','orange'].includes(c.site.accent)||!['cloud','midnight','warm','glass','ink'].includes(c.site.theme)||!['sans','editorial','mono','humanist','rounded','classic'].includes(c.site.font)||!['soft','square'].includes(c.site.corners)||!['cat','dog','bird','fox','rabbit','panda','tiger','monkey','owl','penguin','turtle','robot'].includes(c.site.petType)||!/^(?:[1-9]|[1-9][0-9]|1[0-8][0-9])$/.test(String(c.site.petInterval||'')))fail(400,'Invalid appearance or visitor experience option.');
 if(!/^[a-zA-Z0-9_-]{0,200}$/.test(c.site.verification))fail(400,'Enter only the Search Console verification code.');

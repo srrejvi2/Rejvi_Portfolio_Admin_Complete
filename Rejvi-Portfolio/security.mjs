@@ -44,7 +44,7 @@ export function clientAddress(req) {
 // Limit process memory before parsing bodies, scrypt, or cloning a storage draft.
 const buckets = new Map();
 let sweepAt = 0;
-function throttle(key, max, interval) {
+export function throttle(key, max, interval) {
   const now = Date.now();
   if (now >= sweepAt) {
     for (const [label, entry] of buckets) if (entry.until <= now) buckets.delete(label);

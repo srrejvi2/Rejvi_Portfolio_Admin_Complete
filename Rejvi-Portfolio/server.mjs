@@ -1,4 +1,6 @@
 import {getGitHub} from './github.mjs';
+import {cloudReady,guideInfo,cloudAnswer} from './guide-provider.mjs';
+import {throttle} from './security.mjs';
 import {metadata,sitemap} from './publication.mjs';
 import {forReaders,available,editions} from './public/catalog.js';
 import {origins, clientAddress, reserve, getSession, verifySession, sessionCookie, SESSION_IDLE_MS, handleSecurity} from './security.mjs';
@@ -41,7 +43,7 @@ async function translateMany(texts,lang){
 
 function limit(key,max,ms){const now=Date.now();db.prepare('DELETE FROM limits WHERE expires<?').run(now);const r=db.prepare('SELECT * FROM limits WHERE key=?').get(key);if(r&&r.count>=max)fail(429,'Too many attempts. Please try again later.');if(r)db.prepare('UPDATE limits SET count=count+1 WHERE key=?').run(key);else db.prepare('INSERT INTO limits VALUES(?,1,?)').run(key,now+ms);}
 async function body(req,path){
- const max=['/api/login','/api/visit','/api/metrics','/api/admin/account','/api/admin/password'].includes(path)||path.startsWith('/api/admin/security/')?4096:
+ const max=path==='/api/guide'?12*1024:['/api/login','/api/visit','/api/metrics','/api/admin/account','/api/admin/password'].includes(path)||path.startsWith('/api/admin/security/')?4096:
   path.startsWith('/api/admin/')?4*1024*1024:path==='/api/translate'?300*1024:48*1024;
  if(Number(req.headers['content-length'])>max)fail(413,'Request too large.');
  const chunks=[];
@@ -141,10 +143,16 @@ ${items.join('\n')}
    return res.end(req.method==='HEAD'?undefined:value);
  }
  if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
+ if(path==='/api/guide'&&req.method==='POST'){
+  const cancel=new AbortController();
+  res.once('close',()=>cancel.abort());
+  return send(200,await cloudAnswer({content:forReaders(getContent()),body:parsed,ip,throttle,db,limit,withStorageRequest,getContent,signal:cancel.signal}));
+ }
  if(await handleSecurity({path,req,res,readBody,send,auth,session,token,ip,limit}))return;
  if(path==='/api/translate'&&req.method==='POST'){await withStorageRequest(true,async()=>limit('translate:'+ip,45,3600e3));const b=await readBody(req),lang=String(b.lang||'');if(!translationLanguages.has(lang)||lang==='en')fail(400,'Choose a supported translation language.');if(!Array.isArray(b.texts)||b.texts.length<1||b.texts.length>140)fail(400,'Too much text to translate at once.');const texts=b.texts.map(x=>String(x||'')).filter(x=>x.trim()).map(x=>x.slice(0,2800));const total=texts.reduce((n,x)=>n+x.length,0);if(total>45000)fail(413,'This page is too large to translate in one request.');try{return send(200,{translations:await translateMany(texts,lang)});}catch(e){fail(502,'Translation service is unavailable. Please try again shortly.');}}
  if(path==='/api/content'&&req.method==='GET'){
    const c=forReaders(getContent());
+   c.site.guideCloud=Boolean(c.site.guideCloud&&cloudReady());
    // Never block portfolio views on third-party activity. The same in-flight
    // lookup services all readers and the dedicated GitHub page.
    if(production&&process.env.RENDER==='true'&&c.site.githubEnabled&&!c.site.maintenance)void getGitHub();
@@ -160,6 +168,7 @@ ${items.join('\n')}
  }
  if(path.startsWith('/api/admin/')){
  auth();
+ if(path==='/api/admin/guide-info'&&req.method==='GET')return send(200,guideInfo(getContent().site,db));
  if(path==='/api/admin/session'&&req.method==='GET')return send(200,{csrf:session.csrf,email:db.prepare('SELECT email FROM admin').get().email});
  if(path==='/api/admin/content'&&req.method==='GET')return send(200,{...getContent(),_revision:digest(db.prepare('SELECT json FROM content WHERE id=1').get().json)});
  if(path==='/api/admin/content'&&req.method==='PUT'){
@@ -234,6 +243,31 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  let file;if(/^\/documents\/[a-zA-Z0-9_.-]+\.pdf$/.test(path))file=resolve(root,'public',path.slice(1));else if(/^\/article-media\/[a-z0-9-]+\.(?:png|jpg|webp)$/.test(path))file=resolve(root,'public',path.slice(1));else if(!remoteStorage&&/^\/uploads\/[a-f0-9]+\.(png|jpg|webp|pdf)$/.test(path))file=resolve(dataDir,path.slice(1));else {
  const allowed={'/':'index.html','/admin':'admin.html','/admin/':'admin.html','/style.css':'style.css','/app.js':'app.js','/admin.js':'admin.js','/favicon.png':'favicon.png','/brand/SR_Rejvi_logo.png':'brand/SR_Rejvi_logo.png','/robots.txt':'robots.txt','/schema.js':'schema.js','/shared.js':'shared.js','/admin.css':'admin.css','/sw.js':'sw.js','/fonts/bengali-400.woff2':'fonts/bengali-400.woff2','/fonts/bengali-600.woff2':'fonts/bengali-600.woff2','/fonts/bengali-700.woff2':'fonts/bengali-700.woff2'};
  for(const name of ['device.js','journey.js','lab.js','workbench.js','showcase.css','academic.js','cases.js','tools.js','qr.js','catalog.js','engravings.js','academic.css','cases.css','tools.css','classic.css','dm-sans.woff2','newsreader.woff2','newsreader-italic.woff2','manifest.webmanifest'])allowed['/'+name]=name;
+ // The model runtimes are pinned npm assets. They load only after a visitor opts in.
+ // Never serve an arbitrary package or a path chosen by the browser.
+ const runtime={
+   '/local-model/web-llm.js':'@mlc-ai/web-llm/lib/index.js',
+   '/local-model/compat.wasm':'@wllama/wllama-compat/wasm/wllama.wasm',
+   '/local-model/wllama.js':'@wllama/wllama/esm/index.js',
+   '/local-model/wllama.wasm':'@wllama/wllama/esm/wasm/wllama.wasm'
+ }[path];
+ if(runtime){
+    const resource=resolve(root,'node_modules',runtime);
+    res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+    res.setHeader('Cache-Control','public, max-age=86400');
+    res.setHeader('Content-Type',path.endsWith('.wasm')?'application/wasm':'text/javascript; charset=utf-8');
+    const {createReadStream}=await import('node:fs');
+    const {pipeline}=await import('node:stream/promises');
+    if(req.method==='HEAD')return res.end();
+    await pipeline(createReadStream(resource),res);
+    return;
+ }
+ for(const name of ['studio-ai.js','studio-ai.css','guide.js','guide.css','evidence.js','intelligence.js','inference-worker.js'])allowed['/'+name]=name;
+ if(path==='/inference-worker.js'){
+  // Only the isolated inference worker can download the model and execute WASM.
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/; object-src 'none'; base-uri 'none'");
+  res.setHeader('Referrer-Policy','no-referrer');
+ }
  let selected=allowed[path];let pageTitle='',description='',articleBody='';
  if(!selected){const c=getContent();const pg=c.pages.find(p=>p.visible&&('/'+p.slug)===path);const pr=path.match(/^\/projects\/([\w-]+)$/);const ar=path.match(/^\/articles\/([a-z0-9-]+)$/);
  if(pg){selected='index.html';pageTitle=pg.title||pg.label;description=pg.subtitle;}
@@ -247,6 +281,8 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  const c=getContent(),escape=v=>String(v||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  let html=await readFile(resolve(root,'public',selected),'utf8');const brandLogo=c.site.logo||'/brand/SR_Rejvi_logo.png',loaderLogo=c.site.loaderLogo||brandLogo,siteIcon=c.site.favicon||brandLogo||'/favicon.png';html=html.replace('<!--TITLE-->',escape(pageTitle?pageTitle+' — '+c.profile.name:c.site.title.includes(c.profile.name)?c.site.title:c.profile.name+' — '+c.site.title)).replace('<!--DESCRIPTION-->',escape(description||c.site.description)).replace('<!--LOADER_LOGO-->',escape(loaderLogo)).replace('<!--FAVICON-->',escape(siteIcon));
  const preview=new URL(req.url,'http://localhost').searchParams.has('studio-preview');
+ if(!preview&&res.statusCode===200&&!c.site.maintenance&&c.site.assistantEnabled&&c.site.guideMaster&&c.site.guide08)
+   res.setHeader('Permissions-Policy','camera=(), microphone=(self), geolocation=(), payment=()');
  if(!preview&&!c.site.maintenance&&c.pages.some(p=>p.id==='articles'&&p.visible)){
    html=html.replace('</head>','<link rel="alternate" type="application/rss+xml" title="Article updates" href="/feed.xml">\n</head>');
  }
@@ -265,7 +301,7 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  const bytes=await readFile(file);const types={'.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.pdf':'application/pdf','.txt':'text/plain','.woff2':'font/woff2'};
  const headers={'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':path==='/admin'||path==='/admin/'?'no-store':'no-cache'};if(extname(file)==='.pdf')headers['Content-Disposition']=(new URL(req.url,'http://localhost').searchParams.get('view')==='1'?'inline':'attachment')+'; filename="'+path.split('/').pop().replace(/[^a-zA-Z0-9_.-]/g,'_')+'"';res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:bytes);
  };
- const mutates=path.startsWith('/api/')&&!['/api/translate','/api/visit','/api/metrics'].includes(path)&&(mutation||path.startsWith('/api/admin/'));
+ const mutates=path.startsWith('/api/')&&!['/api/guide','/api/translate','/api/visit','/api/metrics'].includes(path)&&(mutation||path.startsWith('/api/admin/'));
  await withStorageRequest(mutates,route);
  finish();
  }catch(e){
