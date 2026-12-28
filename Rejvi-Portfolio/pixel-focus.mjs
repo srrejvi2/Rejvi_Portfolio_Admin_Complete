@@ -8,6 +8,100 @@ const words=value=>normalize(value).match(/[\p{L}\p{M}\p{N}+#]+/gu)||[];
 const ignore=new Set(words('the and all also for not how has been can any ask wanted there here may but into you him its them was some about above below more what why explain tell will have were should does provide which where when Rejvi Samiur Rahaman today describe project projects portfolio work please details detailed help only your this these that their them doing would could other জানাও রেজভী রেজভির কি কী সম্পর্কে বিস্তারিত বিষয় অনেক প্রজেক্ট প্রজেক্টের আছে তার আমি আমার তুমি আমাকে কাজ করে একটু এটা এটি এবং বলো portfolio ta korte kibhabe ache eita koro bolo'));
 const compact=value=>[...new Set(words(value).filter(w=>w.length>2&&!ignore.has(w)))];
 const rows=value=>Array.isArray(value)?value.filter(x=>x&&x.visible!==false&&x.enabled!==false&&x.private!==true&&x.published!==false&&!['private','draft','hidden','scheduled'].includes(x.status)):[];
+// Map natural questions to a small fixed vocabulary. These instructions never
+// contain visitor-supplied text. Matching Bengali phrases can select an English
+// passage even if no words are shared with the published case study.
+const facets=[
+ [/\b(?:host|sender|tab|leave[sd]?|clos(?:e[sd]?|ing)|cancel|interrupt\w*)\b|হোস্ট|প্রেরক|ট্যাব|বন্ধ কর|বন্ধ হলে|মাঝপথ/,
+  /\b(?:host|sender|tab|clos\w*|session|interrupt\w*)\b/i,
+  'Explain what happens when the sender or host leaves. Treat completed, active and new transfers separately when the text supports a distinction.'],
+ [/\b(?:recipients?|receivers?|download\w*|multiple phones?|two devices?)\b|গ্রাহক|রিসিভার|ডাউনলোড|একসাথে|একাধিক/,
+  /\b(?:receivers?|recipient|download\w*|devices?|phones?)\b/i,
+  'Focus on the recipient experience and what each device can do. Do not infer an exact device limit.'],
+ [/\b(?:relays?|range|middle|hops?|hop limit|ttl|battery|distance)\b|রিলে|দূরত্ব|রেঞ্জ|মাঝের|হপ|ব্যাটারি/,
+  /\b(?:relays?|hop\w*|range|nearby|distance|battery)\b/i,
+  'Explain the role of intermediate devices, range and delivery constraints. Do not assume that a route always exists.'],
+ [/\b(?:offline|internet|network|connection|wifi|data connection|disconnected)\b|ইন্টারনেট|নেটওয়ার্ক|অফলাইন|সংযোগ|ওয়াইফাই/,
+  /\b(?:offline|internet|connect\w*|peer|network\w*|nearby)\b/i,
+  'Answer whether a connection is needed first. Distinguish local communication, internet access and initial setup, only where described.'],
+ [/\b(?:duplicates?|repeat\w*|cache|copies|ids?|identifiers?)\b|ডুপ্লিকেট|একই মেসেজ|বারবার|ক্যাশ|পুনরায়/,
+  /\b(?:repeat\w*|duplicates?|cache|identifiers?|copies)\b/i,
+  'Describe how duplicates are detected or retained. Distinguish identifiers from message contents.'],
+ [/\b(?:qr|scan\w*|linked devices?|pair\w*|web companion)\b|কিউ\s*আর|স্ক্যান|পেয়ার|ডিভাইস লিংক/,
+  /\b(?:qr|scan\w*|invit\w*|pair\w*|companion)\b/i,
+  'Explain what the QR or device pairing step enables from a visitor perspective. Do not give account or system access details.'],
+ [/\b(?:real money|wallet|balance|funds?|payment\w*|transfer money|currency|credits?|transactions?)\b|টাকা|পেমেন্ট|ব্যালেন্স|লেনদেন|ওয়ালেট|আসল অর্থ/,
+  /\b(?:money|ledger|sandbox|credit\w*|balance|wallet|bank|payment\w*)\b/i,
+  'Distinguish the published simulation from real payments. Explain how the example handles balances and invalid actions if stated.'],
+ [/\b(?:privacy|personal data|storage|stored|save[ds]?|where does.*go|local data)\b|সংরক্ষ|কোথায় থাকে|কোথায় রাখ|স্টোরেজ|সেভ|প্রাইভেসি/,
+  /\b(?:stor\w*|save\w*|local|retai\w*|download\w*|session|cache)\b/i,
+  'Describe user-visible data handling only. Do not describe the portfolio’s hosting, internal routes, accounts or infrastructure.'],
+ [/\b(?:production|released?|prototype|usable|available now|finished|install\w*|real users?|publicly available)\b|ব্যবহার করা যাবে|রিলিজ|চালু আছে|প্রোটোটাইপ|ইনস্টল|পাবলিশ/,
+  /\b(?:stage|prototype|release\w*|demo|build|experiment\w*|status|version)\b/i,
+  'Lead with the published status. Do not infer a release, working download, user count, or app store listing.'],
+ [/\b(?:when|year|years|dates?|period|semester|graduat\w*|timeline)\b|কবে|কখন|সালে|সময়কাল|কোন বছর|কত বছর|কোন সেমিস্টার/,
+  /(?:\b(?:19|20)\d\d\b|ongoing|current|stage)/i,
+  'Answer the timeline question using exact published dates. A planned end date does not prove completion.'],
+ [/\b(?:how many|count|total|number of|koyta|koita)\b|কয়টি|কয়টা|কতটি|কতগুলো|কতবার|মোট কত|কয়বার/,
+  /\b(?:total|count|projects|award|articles|degree|research)\b/i,
+  'Lead with the count if the source is complete. Count distinct award years separately. Never treat an illustrative subset as the total.'],
+ [/\b(?:gpa|cgpa|grades?|marks?|scores?|salary|rate per hour|pricing|costs?|price)\b|সিজিপিএ|জিপিএ|গ্রেড|বেতন|পারিশ্রমিক|খরচ|মূল্য/,
+  /\b(?:cgpa|gpa|grades?|marks?|scores?|salary|pricing|costs?|price)\b/i,
+  'Address the requested grade, price or numerical figure only if explicitly stated. Otherwise say it is not published, without estimating.'],
+ [/\b(?:award\w*|dean|recognition|distinctions?|honou?rs?)\b|ডিন|পুরস্কার|অ্যাওয়ার্ড|স্বীকৃতি/,
+  /\b(?:award|dean|recognition|distinctions?)\b/i,
+  'Name the distinction and listed years. Do not infer a grade or eligibility threshold.'],
+ [/\b(?:university|education|studies|degree|school|college|porashona|varsity)\b|বিশ্ববিদ্যাল|ইউনিভার্সিটি|পড়াশোনা|কলেজ|স্কুল|ডিগ্রি/,
+  /\b(?:university|universiti|school|college|bachelor|certificate|degree)\b/i,
+  'Identify the programme and institution accurately. Distinguish ongoing studies from completed qualifications.'],
+ [/\b(?:join|internship|graduate roles?|part.time|remote|hiring|work with|freelanc\w*)\b|ইন্টার্ন|নিয়োগ|ফ্রিল্যান্স|রিমোট|কাজের সুযোগ/,
+  /\b(?:intern\w*|industrial|opportunit\w*|training|collaborat\w*|remote|freelance)\b/i,
+  'Distinguish training and work samples from professional employment. State only the opportunities explicitly listed.']
+];
+
+export function selectedFacets(question,evidence){
+ const q=normalize(question), lines=evidence.split('\n');
+ const hits=facets.filter(([intent,source])=>intent.test(q)&&source.test(evidence)).slice(0,3);
+ const relevant=lines.slice(1).filter(line=>hits.some(([,source])=>source.test(line)));
+ return {instructions:hits.map(([, ,goal])=>goal),relevant};
+}
+
+// Enrich only records that the server planner has already selected. New keys on
+// a profile, a project or a database row never appear by default.
+export function publicDetails(content,result,enabled,articles){
+ const {subject:s}=result;
+ if(!s||!enabled(4))return '';
+ const c=content, fields=[];
+ const add=(name,value)=>{
+  if(typeof value!=='string'||!value.trim())return;
+  const field=value.replace(/\s+/gu,' ').trim().slice(0,480);
+  const row=name+' — '+field;
+  if(!result.context.includes(row))fields.push(row);
+ };
+ if(s.kind==='project'&&enabled(6)&&c.pages.some(x=>x.id==='work'&&x.visible)){
+  const p=rows(c.projects).find(x=>x.published===true&&x.id===s.id&&x.title===result.title);
+  if(p){
+   if(p.id!=='personal-portfolio'&&!/^personal portfolio$/i.test(p.title)){
+    add('Storage',p.storage);
+    add('Public precautions',p.security);
+   }
+   if(c.site.advancedToolsEnabled&&c.site.decisionsEnabled)add('Published choices',p.decisions);
+   if(c.site.advancedToolsEnabled&&c.site.evolutionEnabled)add('Development history',p.evolution);
+  }
+ }
+ if(s.kind==='projects'&&c.pages.some(x=>x.id==='work'&&x.visible))
+  add('Total published projects',String(rows(c.projects).filter(x=>x.published===true).length));
+ if(s.kind==='articles'&&enabled(24)&&c.pages.some(x=>x.id==='articles'&&x.visible))
+  add('Total published articles',String(rows(articles).length));
+ if(s.kind==='profile'&&c.pages.some(x=>x.id==='about'&&x.visible)){
+  add('Languages spoken',c.profile?.languages);
+  if(c.site.availabilityEnabled&&c.pages.some(x=>x.id==='contact'&&x.visible))
+    add('Listed opportunities',c.profile?.opportunities);
+ }
+ return fields.join('\n');
+}
+
+
 const tasks=[
  [/\b(?:differences?|versus|compare|comparison|vs|tulona|better|instead)\b|তুলনা|পার্থক্য|পার্থক‍্য|কোনটা|কোনটি/, 'Compare the relevant items on the same criteria. Explain one practical difference and who each is for.'],
  [/\b(?:problems?|solve[ds]?|challenge|purpose|useful|benefits?|why|keno|use case|impact)\b|কেন|উপকার|উদ্দেশ্য|সমস্যা|প্রয়োজন|ফলাফল/, 'Lead with the specific problem or purpose. Explain the benefit and distinguish expected outcomes from observed results.'],
@@ -83,11 +177,12 @@ export function searchPublished({content:c,question,articles,enabled,lang,restri
 
 // The planner supplies both a fallback answer and labelled source facts.
 // Prefer the labelled copy when both contain the same case-study text.
-export function orderFacts(evidence,priority){
+export function orderFacts(evidence,priority,relevant=[]){
  const [title,...lines]=evidence.split('\n').map(x=>x.trim()).filter(Boolean);
  const label=line=>line.includes(' — ')&&line.indexOf(' — ')<65;
  const facts=new Set(lines.filter(label).map(x=>x.slice(x.indexOf(' — ')+3)));
  const unique=[...new Set(lines)].filter(x=>x!==title&&!facts.has(x));
  const first=priority?unique.filter(x=>x.startsWith(priority)&&label(x)):[];
- return [title,...first,...unique.filter(x=>!first.includes(x))].join('\n');
+ const emphasis=unique.filter(x=>relevant.includes(x));
+ return [...new Set([title,...first,...emphasis,...unique])].join('\n');
 }
