@@ -133,6 +133,15 @@ const server=http.createServer({
  if(path==='/feed.xml'&&!mutation){
    const c=getContent(),journal=c.pages.find(p=>p.id==='articles'&&p.visible);
    if(!journal||c.site.maintenance)fail(404,'The article feed is unavailable.');
+   // Only a normal browser page visit should open the subscription guide.
+   // A reader, fetch(), discovery request or HEAD still receives RSS.
+   res.setHeader('Vary','Accept, Sec-Fetch-Dest');
+   const accepts=String(req.headers.accept||'').toLowerCase().split(',').map(v=>v.split(';')[0].trim());
+   if(req.method==='GET'&&req.headers['sec-fetch-dest']==='document'&&
+      accepts.includes('text/html')&&!accepts.includes('application/rss+xml')){
+     res.writeHead(303,{'Location':'/'+encodeURIComponent(journal.slug)+'#rss','Cache-Control':'no-store'});
+     return res.end();
+   }
    const xml=value=>String(value??'').replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,'')
      .replace(/[&<>]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
    const rows=db.prepare("SELECT id,slug,title,excerpt,category,tags,cover,created,updated,published_at,comments FROM articles WHERE status='published' ORDER BY published_at DESC,id DESC").all();
