@@ -109,7 +109,10 @@ function palette(dialog, index, site, open) {
   const input = dialog.querySelector('input');
   const list = dialog.querySelector('[role=listbox]');
   const actions = ['assistant', 'terminal'].filter(k => site[k + 'Enabled'] !== false)
-    .map(action => ({ title: buttons[action], action, category: 'Tool' }));
+    .map(action => ({
+      title: action === 'assistant' && site.guideMaster && site.guide01 ? 'Rejvi AI · Portfolio guide' : buttons[action],
+      action, category: 'Tool'
+    }));
   let entries = [], selected = 0;
   function select(i) {
     if (!entries.length) return;
@@ -341,6 +344,13 @@ export function mountTools(content, articles, cleanup) {
   const { signal } = controller;
   let active;
   let index;
+  if (site.guideMaster && site.assistantEnabled) {
+    const intro = document.querySelector('.opening .lead-copy .overline');
+    intro?.insertAdjacentHTML('beforeend', `<button type="button" class="rg-intro" data-assistant aria-haspopup="dialog" translate="no">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+        <path d="M4 18V6q0-3 3-3h11q3 0 3 3v9q0 3-3 3H9l-5 4zM8 9h9m-9 4h5"/>
+      </svg>${site.guide01 ? 'Ask Rejvi AI' : 'Ask the guide'}</button>`);
+  }
   if (location.pathname.startsWith('/projects/')) index = directory(content, articles);
   function open(mode, value) {
     if (site[mode + 'Enabled'] === false || (document.querySelector('dialog[open]') && !active?.open)) return;
@@ -365,7 +375,9 @@ export function mountTools(content, articles, cleanup) {
       if (event.clientX < bounds.left || event.clientX > bounds.right ||
           event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
     };
+    const life = new AbortController();
     dialog.onclose = () => {
+      life.abort();
       dialog.remove();
       if (active === dialog) active = null;
     };
@@ -379,7 +391,26 @@ export function mountTools(content, articles, cleanup) {
     } else {
       index ??= directory(content, articles);
       if (mode === 'command') palette(dialog, index, site, open);
-      else conversation(dialog, index, content, mode === 'terminal');
+      else if (mode === 'assistant' && site.guideMaster) {
+        // A delayed or unavailable optional module must never prevent the site from loading.
+        const message = document.createElement('p');
+        message.className = 'rg-opening';
+        message.setAttribute('role', 'status');
+        message.textContent = 'Opening portfolio guide…';
+        dialog.append(message);
+        import('./guide.js').then(({mountGuide}) => {
+          if (!dialog.open || !dialog.isConnected) return;
+          return mountGuide(dialog, content, articles, { preview, signal: life.signal });
+        }).catch(() => {
+          if (!dialog.open || !dialog.isConnected) return;
+          dialog.classList.remove('rg-guide');
+          dialog.replaceChildren();
+          dialog.innerHTML = '<div class="tool-head"><h2 id="tool-title">Portfolio guide</h2><button type="button" aria-label="Close">×</button></div>';
+          dialog.querySelector('button').onclick = () => dialog.close();
+          if (site.guide28) conversation(dialog, index, content, false);
+          else dialog.insertAdjacentHTML('beforeend','<p class="rg-opening">The guide is unavailable. Please refresh and try again.</p>');
+        });
+      } else conversation(dialog, index, content, mode === 'terminal');
     }
     dialog.showModal();
   }

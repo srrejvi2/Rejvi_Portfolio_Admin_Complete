@@ -1,0 +1,191 @@
+/* Portfolio guide. All visitor theme tokens come from the existing site. */
+.opening .lead-copy .overline:has(.rg-intro){flex-wrap:wrap;row-gap:5px}
+.opening .lead-copy .rg-intro {
+ display:inline-flex;align-items:center;gap:6px;background:none;color:var(--ink);cursor:pointer;
+ border:0;border-left:1px solid var(--line);padding:3px 0 3px 13px;
+ font:600 .82rem/1.6 var(--body);letter-spacing:0;text-transform:none;position:relative;
+}
+.opening .lead-copy .rg-intro::before{content:"";position:absolute;inset:-8px -5px}
+.opening .lead-copy .rg-intro:is(:hover,:focus-visible){color:var(--signal)}
+.portfolio-tool .rg-opening{padding:25px}
+dialog.rg-guide {
+ --rg-edge:clamp(18px,5vw,34px);--rg-max:780px;
+ background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);
+ width:min(660px,calc(100vw - 40px));height:min(730px,calc(100vh - 48px));height:min(730px,calc(100dvh - 48px));
+ max-width:100vw;max-height:100dvh;overflow:hidden;overscroll-behavior:contain;
+ font:400 1rem/1.55 "Noto Sans Bengali",var(--body);letter-spacing:-.01em;
+}
+dialog.rg-guide.rg-full{width:100vw;height:100vh;height:100dvh;border:0;border-radius:0}
+.rg-guide :is(button,a,textarea,select){touch-action:manipulation}
+.rg-guide button:disabled{opacity:.45;cursor:default}
+.rg-guide button svg,.rg-guide .rg-open svg{flex:none;display:block}
+.rg-guide :is(button,a):focus-visible{outline:2px solid var(--signal);outline-offset:-2px}
+.rg-guide .rg-head,.rg-guide .rg-window,.rg-guide .rg-bar,.rg-guide .rg-exports,.rg-guide .rg-sources,
+.rg-guide .rg-prompt,.rg-guide .rg-choice strong,.rg-guide .rg-back,.rg-guide .rg-open{display:flex;align-items:center}
+.rg-guide .rg-head {
+ flex-shrink:0;gap:18px;
+ padding:max(env(safe-area-inset-top),13px) max(14px,calc(var(--rg-edge) - 9px)) 13px max(14px,calc(var(--rg-edge) - 2px));
+ border-bottom:1px solid var(--line)
+}
+.rg-brand{display:block;width:98px;height:auto;max-height:32px;object-fit:contain}
+:is(html[data-visitor-theme=dark],html[data-theme=midnight]:not([data-visitor-theme])) .rg-brand{filter:invert(1) hue-rotate(180deg) brightness(1.11)}
+.rg-guide .rg-head h2{font:550 .92rem/1.35 var(--body);color:var(--muted);letter-spacing:-.015em;border-left:1px solid var(--line);padding:2px 0 2px 18px;margin:0}
+.rg-guide .rg-window{margin-left:auto;gap:2px}
+.rg-guide .rg-window button,.rg-guide .rg-bar button {
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:40px;min-height:40px;
+ font:600 .84rem/1.4 var(--body);border-radius:var(--radius);color:var(--muted);
+}
+.rg-guide .rg-window button:hover:enabled,.rg-guide .rg-bar button:not(.rg-submit):hover:enabled{background:var(--soft);color:var(--ink)}
+.rg-guide .rg-stage{position:relative;min-height:0;flex:1 1 0}
+.rg-guide .rg-scroll,.rg-guide .rg-sheet {
+ position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ padding:0 max(var(--rg-edge),calc((100% - var(--rg-max)) / 2)) 20px;
+}
+.rg-guide .rg-scroll:focus-visible{outline:2px solid var(--line);outline-offset:-2px}
+.rg-guide .rg-welcome{padding-top:clamp(24px,5vh,48px)}
+.rg-guide .rg-welcome .rg-caption {
+ display:flex;align-items:center;gap:10px;color:var(--signal);font:600 .7rem/1.45 var(--body);
+ text-transform:uppercase;letter-spacing:.12em;margin:0 0 15px;
+}
+.rg-guide .rg-welcome .rg-caption::before{content:"";width:24px;height:1.5px;background:currentColor}
+.rg-guide h3 {
+ margin:0 0 26px;font:450 clamp(2.1rem,6vw,2.85rem)/1.04 var(--heading);letter-spacing:-.04em;color:var(--ink);
+}
+.rg-guide .rg-welcome h3 em{font-weight:400;color:var(--accent)}
+.rg-guide .rg-starters{color:var(--muted)}
+.rg-guide .rg-prompt{
+ gap:14px;padding:14px 0;border-top:1px solid var(--line);color:var(--ink);
+ font-weight:500;font-size:.98rem;line-height:1.48;width:100%;text-align:left;min-height:56px
+}
+.rg-guide .rg-prompt svg:first-child{color:var(--signal)}
+.rg-guide .rg-prompt svg:last-child{color:var(--muted);width:16px;margin-left:auto}
+.rg-guide .rg-prompt:hover,.rg-guide .rg-prompt:hover svg:last-child{color:var(--signal)}
+.rg-guide .rg-more{
+ display:inline-flex;align-items:center;gap:8px;margin-top:12px;min-height:40px;
+ color:var(--signal);font-size:.9rem;font-weight:550
+}
+.rg-guide .rg-more svg{width:16px}
+.rg-guide .rg-more:hover{text-decoration:underline;text-underline-offset:4px}
+.rg-guide .rg-suggest:not(:empty){margin-top:25px}
+.rg-guide .rg-suggest .rg-prompt {font-size:.9rem;min-height:42px;padding:9px 0}
+.rg-guide .rg-turn {padding-top:24px}
+.rg-guide .rg-turn+.rg-turn{margin-top:12px;border-top:1px solid var(--line)}
+.rg-guide .rg-question {
+ background:var(--soft);padding:10px 15px;border-radius:var(--radius);width:fit-content;max-width:90%;
+ overflow-wrap:anywhere;margin:0 0 25px auto;white-space:pre-wrap;font-size:.95rem;
+}
+.rg-guide .rg-title {display:block;font:500 clamp(1.4rem,4.7vw,1.85rem)/1.22 "Noto Sans Bengali",var(--heading);letter-spacing:-.02em}
+.rg-guide .rg-title:not(:empty){margin-bottom:10px}
+.rg-guide .rg-text{white-space:pre-wrap;line-height:1.74;color:var(--ink)}
+.rg-guide .rg-wait {margin-top:15px;color:var(--muted);font-size:.88rem}
+.rg-guide .rg-reply[aria-busy=true] .rg-wait::before {
+ content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--signal);margin:0 10px 2px 0
+}
+.rg-guide .rg-disclaimer{font-size:.82rem;color:var(--muted);margin:10px 0}
+.rg-guide .rg-open,.rg-guide .rg-record{
+ width:fit-content;justify-content:center;padding:11px 15px;gap:12px;font:550 .9rem/1.5 "Noto Sans Bengali",var(--body);
+ background:var(--ink);color:var(--bg);border-radius:var(--radius);margin-top:18px;text-decoration:none;
+}
+.rg-guide .rg-open:hover,.rg-guide .rg-record:hover{opacity:.88}
+.rg-guide .rg-sources{margin:14px 0 0;gap:4px 18px;flex-wrap:wrap}
+.rg-guide .rg-sources a{
+ font-weight:550;font-size:.9rem;text-decoration:underline;text-decoration-thickness:1px;
+ text-underline-offset:4px;color:var(--signal);padding:5px 0;
+}
+.rg-guide .rg-sources a:hover{color:var(--ink)}
+.rg-guide .rg-exports{gap:0 18px;flex-wrap:wrap;margin-top:13px}
+.rg-guide .rg-exports button,.rg-guide .rg-back{
+ display:flex;align-items:center;gap:6px;min-height:40px;color:var(--muted);font-size:.84rem;font-weight:500;
+}
+.rg-guide .rg-exports button:hover,.rg-guide .rg-back:hover{color:var(--signal)}
+.rg-guide .rg-exports svg{width:15px;height:15px}
+.rg-guide .rg-composer{
+ display:block;padding:10px 0 max(14px,env(safe-area-inset-bottom));margin:0 auto;
+ width:min(var(--rg-max),calc(100% - (var(--rg-edge) * 2)));flex:none;position:relative;
+}
+.rg-guide .rg-editor{border-radius:var(--radius);background:var(--surface);border:1px solid var(--line)}
+.rg-guide .rg-editor:focus-within{border-color:var(--signal)}
+.rg-guide .rg-editor textarea {
+ display:block;appearance:none;box-sizing:border-box;background:none;color:var(--ink);font:inherit;line-height:1.45;
+ margin:0;min-height:0;height:69px;width:100%;border:0;outline:none;resize:none;box-shadow:none;padding:14px 15px 7px;
+}
+.rg-guide .rg-editor textarea:focus{outline:none;box-shadow:none}
+.rg-guide .rg-bar{padding:4px 9px 9px;gap:4px;justify-content:flex-end}
+.rg-guide .rg-bar .rg-engine{margin-right:auto;padding-inline:8px;color:var(--signal)}
+.rg-guide .rg-bar .rg-engine svg{width:14px;height:14px}
+.rg-guide .rg-bar .rg-submit{background:var(--ink);color:var(--bg);margin-left:3px}
+.rg-guide .rg-bar .rg-submit:hover{opacity:.87}
+.rg-guide .rg-stop svg{fill:currentColor}
+.rg-guide .rg-note,.rg-guide .rg-feedback{font-size:.78rem;color:var(--muted);margin:10px 0 0;line-height:1.45;}
+.rg-guide .rg-feedback:not([hidden]){
+ position:absolute;bottom:100%;left:0;right:0;background:var(--tint);color:var(--ink);padding:10px 14px;
+ border:1px solid var(--line);border-radius:var(--radius);font-size:.85rem;
+}
+.rg-guide .rg-sheet {padding-top:14px}
+.rg-guide .rg-sheet h3{margin:22px 0 26px;font-size:clamp(1.8rem,5vw,2.4rem);outline:none}
+.rg-guide .rg-body .rg-choice{display:block;text-align:left;width:100%;border-top:1px solid var(--line);padding:20px 0}
+.rg-guide .rg-choice strong{font-size:1.04rem;font-weight:600;gap:12px;justify-content:space-between}
+.rg-guide .rg-choice span,.rg-guide .rg-body p {display:block;color:var(--muted);font-size:.93rem;line-height:1.6;margin-top:7px}
+.rg-guide .rg-choice[aria-pressed=true] strong,.rg-guide .rg-choice:hover:enabled strong{color:var(--signal)}
+.rg-guide .rg-choice:disabled{opacity:1}
+.rg-guide .rg-choice:disabled strong{color:var(--muted)}
+.rg-guide .rg-choice:disabled strong svg{display:none}
+.rg-guide .rg-body .rg-caption{margin:16px 0 25px;color:var(--muted);font-size:.8rem}
+.rg-guide .rg-language{display:block;background:var(--surface);color:var(--ink);font:inherit;padding:12px 14px;width:100%;border-radius:var(--radius);border:1px solid var(--line);margin-top:20px}
+.rg-guide .rg-record{display:flex;align-items:center}
+.rg-wave{display:inline-flex;height:18px;align-items:center;gap:2px}
+.rg-wave i{width:2px;background:currentColor;height:16px;transform:scaleY(.35)}
+.rg-wave i:nth-child(2){transform:scaleY(.7);animation-delay:-.4s}
+.rg-wave i:nth-child(3){transform:scaleY(.9);animation-delay:-.3s}
+.rg-wave i:nth-child(4){transform:scaleY(.65);animation-delay:-.15s}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes rg-beat{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+ @keyframes rg-wait{0%,100%{opacity:1}50%{opacity:.26}}
+ html[data-motion=true] .rg-guide .rg-wave i {animation-name:rg-beat;animation-duration:.65s;animation-timing-function:ease-in-out;animation-iteration-count:infinite}
+ html[data-motion=true] .rg-guide .rg-reply[aria-busy=true] .rg-wait::before{animation:rg-wait 1s ease infinite}
+}
+@media(max-width:680px){
+ dialog.rg-guide{width:calc(100vw - 18px);height:calc(100dvh - 32px);--rg-edge:19px}
+ .rg-guide .rg-head{gap:12px;padding:10px 10px 10px 18px}
+ .rg-brand{width:76px}
+ .rg-guide .rg-head h2{font-size:.85rem;padding-left:12px}
+ .rg-guide .rg-window{gap:0}
+ .rg-guide .rg-prompt{font-size:.93rem;padding:13px 0;gap:10px}
+ .rg-guide .rg-scroll,.rg-guide .rg-sheet{padding-bottom:10px}
+ .rg-guide .rg-composer{padding-top:6px}
+ .rg-guide .rg-bar{gap:0}
+ .rg-guide .rg-bar .rg-engine{font-size:.79rem;gap:3px;padding:0 5px}
+ .rg-guide .rg-exports{gap:0 15px}
+ .rg-guide .rg-note{font-size:.76rem}
+ .rg-guide .rg-feedback{font-size:.82rem}
+}
+@media(max-width:380px){
+ .rg-guide .rg-head h2{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ .rg-guide .rg-window button,.rg-guide .rg-bar button{min-width:36px;min-height:39px}
+ .rg-guide .rg-bar{padding-inline:6px}
+ .rg-guide .rg-bar .rg-engine{font-size:.76rem;padding:0 3px}
+}
+@media(max-height:735px) and (max-width:680px) {
+ .rg-guide .rg-welcome{padding-top:20px}
+ .rg-guide .rg-welcome .rg-caption{margin-bottom:8px;font-size:.66rem}
+ .rg-guide .rg-welcome h3{font-size:1.95rem;margin-bottom:16px}
+ .rg-guide .rg-starters .rg-prompt{padding:9px 0;min-height:48px;font-size:.89rem;line-height:1.4}
+ .rg-guide .rg-more{margin-top:5px}
+}
+@media(max-width:380px) and (max-height:710px) {
+ .rg-guide .rg-welcome:has(.rg-more:not([hidden])) .rg-starters .rg-prompt:nth-child(n+4){display:none}
+}
+@media(max-height:500px){
+ dialog.rg-guide{height:100dvh;width:100vw;border:0;border-radius:0}
+ .rg-guide .rg-head{padding:2px 12px}
+ .rg-guide .rg-brand{width:68px}
+ .rg-guide .rg-composer{padding:2px 0 5px}
+ .rg-guide .rg-editor{display:flex;align-items:center;flex-wrap:wrap}
+ .rg-guide .rg-editor textarea{height:55px;padding:6px 10px;flex:1 1 210px}
+ .rg-guide .rg-bar{padding:3px 5px;flex:auto}
+ .rg-guide .rg-note{margin-top:4px;font-size:.72rem}
+ .rg-guide .rg-welcome{padding-top:15px}
+ .rg-guide .rg-welcome .rg-caption{margin:0 0 8px}
+ .rg-guide h3{font-size:1.7rem;margin-bottom:16px}
+}
+@media(forced-colors:active){.rg-guide .rg-editor,.rg-guide .rg-open{border:1px solid ButtonText}}

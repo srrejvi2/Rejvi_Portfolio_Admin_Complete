@@ -11,7 +11,7 @@ function noteActivity(){if(!sessionActive)return;lastActivity=Date.now();clearSe
 function startSessionWatch(){sessionActive=true;noteActivity();if(!heartbeatTimer)heartbeatTimer=setInterval(()=>{if(sessionActive&&Date.now()-lastActivity<6*60*1000)api('admin/session').catch(()=>{});},5*60*1000);}
 for(const ev of ['pointerdown','keydown','input','touchstart'])window.addEventListener(ev,noteActivity,{passive:true});
 const groups=[
- ['STUDIO',['Overview','Analytics','Drafts','Security']],
+ ['STUDIO',['Overview','AI Control Center','Analytics','Drafts','Security']],
  ['PROFILE',['Profile','CV & links','Education','Experience','Skills','Awards','Certifications','Volunteering','Interests']],
  ['PORTFOLIO',['Projects','Software','Research','Manuscripts','Roadmap','Services','Testimonials','FAQs','Assistant']],
  ['PUBLISHING',['Articles','Comments','Inbox','Subscribers','Media']],
@@ -19,6 +19,7 @@ const groups=[
 ];
 const labels={Overview:'Your portfolio at a glance',Profile:'Introduce yourself, in your own words',Projects:'Turn your work into clear case studies',Skills:'Organize your technical toolkit',Education:'Your academic journey',Experience:'Roles, responsibilities, and achievements',Services:'What you can help people with',Awards:'Recognition you have received',Certifications:'Courses and credentials',Research:'Research and publications',Volunteering:'Your contribution to the community',Interests:'The person beyond the work',Testimonials:'Share feedback with the author’s permission',FAQs:'Answer common questions',Articles:'Write, preview, and publish your ideas',Comments:'Moderate conversations and reply to readers',Inbox:'Messages sent through your contact page',Subscribers:'People who asked to hear about new articles',Media:'Your uploaded images and documents',Pages:'Navigation, custom pages, and visibility','Home layout':'Choose the order of your home page sections',Appearance:'Branding, themes, typography, motion, and visitor extras','Special events':'Celebrate personal or global moments with a temporary site experience','Website text':'Headings, labels, and public messages',Settings:'Account, backups, and content history'};
 Object.assign(labels,{
+ 'AI Control Center':'Choose what the guide can do and review your published work.',
  Analytics:'Visitor activity over the last 30 days',
  Drafts:'Save a private copy of website edits on this device',
  Security:'Sign-in protection, other sessions and recent account activity',
@@ -83,6 +84,7 @@ async function save(){
  finally{busy=false;const activeSave=app.querySelector('#save');if(activeSave)activeSave.disabled=false;}
 }
 function login(){
+ closeAI();
  stopSessionWatch();
  closePreview();
  clearTimeout(noticeTimer);
@@ -132,7 +134,7 @@ function login(){
  };
 }
 async function load(){const session=csrf;const data=await Promise.all([api('admin/content'),api('admin/articles'),api('admin/messages'),api('admin/comments'),api('admin/analytics')]);if(session!==csrf)return;[content,articles,messages,comments,analytics]=data;logo=content.site.logo;dirty=false;startSessionWatch();shell();}
-let navigation=0;
+let navigation=0,closeAI=()=>{};
 async function go(tab){
  if(articleDirty&&tab!=='Articles'&&!confirm('Discard unsaved article changes?'))return;
  const nav=++navigation;
@@ -153,6 +155,7 @@ async function go(tab){
  }catch(e){notify(e.message,true);}
 }
 function shell(){
+ closeAI();closeAI=()=>{};
  const sidebarScroll=app.querySelector('.sidebar nav')?.scrollTop||0;
  const count={Comments:comments.filter(c=>c.status==='pending').length,Inbox:messages.filter(m=>m.status==='unread').length};
  app.innerHTML=`<div class="admin-shell">
@@ -210,6 +213,7 @@ function shell(){
   try{await api('admin/logout','POST',{});login();}catch(e){notify(e.message,true);}
  };
  const aliases={
+  'AI Control Center':'guide agent assistant model controls report visitor intelligence security health writing content seo skills gap cloud',
   Maintenance:'maintenance mode downtime offline maintenance screen মেইনটেনেন্স মেইনটেন্যান্স',
   Appearance:'theme logo color colour pet language translate visitor experience',
   'Special events':'birthday holiday celebration occasion banner special event',
@@ -225,7 +229,15 @@ function shell(){
  window.scrollTo({top:0,behavior:'instant'});
  app.querySelector('h1').focus({preventScroll:true});
  const view=app.querySelector('#view');
- render().catch(e=>{
+ const ready=render();
+ if(current==='Overview'&&content.site.guideMaster!==false&&content.site.guide34!==false){
+  // Check at Overview only. No background polling or access after sign-out.
+  ready.then(async()=>{
+   const {watchSecurity}=await import('./studio-ai.js');
+   if(view.isConnected&&sessionActive)await watchSecurity(view,api,go);
+  }).catch(()=>{ /* An optional review must not block Studio. */ });
+ }
+ ready.catch(e=>{
   if(!view.isConnected)return;
   view.innerHTML=`<p role="alert">${esc(e.message)}</p><button class="button secondary">Try again</button>`;
   view.querySelector('button').onclick=()=>go(current);
@@ -617,6 +629,11 @@ function collectionField(key,item,name,label){
 }
 
 async function render(){const v=document.querySelector('#view');if(!v)return;
+ if(current==='AI Control Center'){
+  const {mountStudio}=await import('./studio-ai.js');
+  if(v.isConnected&&sessionActive)closeAI=mountStudio(v,{site:content.site,api,changed,go,check,panel,select});
+  return;
+ }
  if(current==='Security')return renderSecurity(v);
  if(current==='Analytics')return renderAnalytics(v);
  if(current==='CV & links')return renderDocuments(v);
