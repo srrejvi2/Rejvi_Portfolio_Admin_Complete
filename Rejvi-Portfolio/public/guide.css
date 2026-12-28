@@ -1,12 +1,4 @@
 /* Portfolio guide. All visitor theme tokens come from the existing site. */
-.opening .lead-copy .overline:has(.rg-intro){flex-wrap:wrap;row-gap:5px}
-.opening .lead-copy .rg-intro {
- display:inline-flex;align-items:center;gap:6px;background:none;color:var(--ink);cursor:pointer;
- border:0;border-left:1px solid var(--line);padding:3px 0 3px 13px;
- font:600 .82rem/1.6 var(--body);letter-spacing:0;text-transform:none;position:relative;
-}
-.opening .lead-copy .rg-intro::before{content:"";position:absolute;inset:-8px -5px}
-.opening .lead-copy .rg-intro:is(:hover,:focus-visible){color:var(--signal)}
 .portfolio-tool .rg-opening{padding:25px}
 dialog.rg-guide {
  --rg-edge:clamp(18px,5vw,34px);--rg-max:780px;
@@ -189,3 +181,143 @@ dialog.rg-guide.rg-full{width:100vw;height:100vh;height:100dvh;border:0;border-r
  .rg-guide h3{font-size:1.7rem;margin-bottom:16px}
 }
 @media(forced-colors:active){.rg-guide .rg-editor,.rg-guide .rg-open{border:1px solid ButtonText}}
+
+/* Pixel is a single, keyboard-accessible button in the former companion corner. */
+.pixel-launch {
+ --pixel-gap:clamp(12px,1.75vw,26px);
+ --pixel-size:clamp(56px,5vw,70px);
+ position:fixed;z-index:40;isolation:isolate;display:grid;place-items:center;
+ left:max(var(--pixel-gap),env(safe-area-inset-left));
+ bottom:calc(max(var(--pixel-gap),env(safe-area-inset-bottom)) + var(--pixel-rise,0px));
+ padding:0;width:var(--pixel-size);height:var(--pixel-size);
+ border:0;border-radius:50%;background:#151e2d;color:var(--ink);
+ box-shadow:0 0 0 1px #91a1ba61,0 3px 6px #0a152b16,0 9px 23px #0a152b24;
+ cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+}
+.pixel-launch .pixel-mark{display:block;width:100%;height:100%;pointer-events:none}
+.pixel-launch:focus-visible{outline:3px solid var(--signal);outline-offset:4px}
+.pixel-launch .pixel-hint {
+ display:block;position:absolute;left:calc(100% + 11px);top:50%;width:max-content;
+ max-width:calc(100vw - var(--pixel-size) - var(--pixel-gap)*2 - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+ padding:9px 14px;border-radius:15px 15px 15px 4px;
+ background:var(--surface);color:var(--ink);border:1px solid var(--line);
+ box-shadow:0 4px 18px #0a152b14;
+ text-align:left;font:600 .875rem/1.35 var(--body);letter-spacing:-.01em;
+ transform:translateY(-50%);overflow-wrap:anywhere;visibility:hidden;opacity:0;pointer-events:none
+}
+.pixel-launch.pixel-right{left:auto;right:max(var(--pixel-gap),env(safe-area-inset-right))}
+.pixel-launch.pixel-right .pixel-hint{left:auto;right:calc(100% + 11px);border-radius:15px 15px 4px 15px}
+.pixel-launch:not(.pixel-busy):is(:focus-visible,.pixel-hello) .pixel-hint{opacity:1;visibility:inherit;pointer-events:inherit}
+@media (hover:hover) and (pointer:fine){
+ .pixel-launch:not(.pixel-busy):hover .pixel-hint{opacity:1;visibility:inherit;pointer-events:inherit}
+}
+html:not(.introduced) .pixel-launch,
+body:has(#directory-panel:not([hidden]),#main :is(textarea,input,select,[contenteditable]):focus,#toast.show) .pixel-launch,
+.pixel-launch.pixel-away:not(:focus-visible){opacity:0;visibility:hidden;pointer-events:none}
+body:has(dialog[open]) .pixel-launch{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:no-preference) {
+ html[data-motion=true] .pixel-launch .pixel-hint{transition:opacity .18s,visibility .18s}
+ html[data-motion=true] .pixel-launch .pixel-eyes{transform-origin:44px 39px;animation:pixel-blink 7.6s 2s infinite}
+ html[data-motion=true] .pixel-launch:is(.pixel-hello,:hover,:focus-visible) .pixel-head{transform-origin:43px 56px;animation:pixel-tilt 1.75s ease-in-out}
+ html[data-motion=true] .pixel-launch:is(.pixel-hello,:hover,:focus-visible) .pixel-arm{transform-origin:63px 64px;animation:pixel-lift 1.75s ease-in-out}
+ html[data-motion=true] .pixel-launch:is(.pixel-hello,:hover,:focus-visible) .pixel-hand{transform-origin:77px 58px;animation:pixel-wave 1.75s ease-in-out}
+}
+@keyframes pixel-wave {
+ 0%,100%{transform:rotate(0)}
+ 18%,48%,78%{transform:rotate(-26deg)}
+ 33%,63%{transform:rotate(18deg)}
+}
+@keyframes pixel-lift {
+ 0%,100%{transform:translateY(0) rotate(0)}
+ 24%,70%{transform:translateY(-1px) rotate(-8deg)}
+}
+@keyframes pixel-tilt {
+ 0%,100%{transform:rotate(0)}
+ 22%,58%{transform:rotate(-8deg)}
+ 80%{transform:rotate(2deg)}
+}
+@keyframes pixel-blink {
+ 0%,35%,38%,87%,90%,100%{transform:scaleY(1)}
+ 36.5%,88.5%{transform:scaleY(.08)}
+}
+@media (max-height:500px){.pixel-launch{--pixel-size:48px;--pixel-gap:9px}}
+@media (forced-colors:active){.pixel-launch{outline:2px solid ButtonText}.pixel-mark{forced-color-adjust:none}}
+@media print{.pixel-launch{display:none!important}}
+
+
+/* Pixel opens from the same bottom corner as the waving mark. */
+dialog.rg-guide{
+ --rg-edge:clamp(17px,4vw,25px);
+ --chat-gap:clamp(12px,1.75vw,26px);
+ width:min(468px,calc(100vw - var(--chat-gap) * 2));
+ height:min(698px,calc(100dvh - var(--chat-gap) * 2));
+ margin:auto auto max(var(--chat-gap),env(safe-area-inset-bottom)) max(var(--chat-gap),env(safe-area-inset-left));
+ border-radius:18px;box-shadow:0 24px 72px #10182826,0 5px 24px #10182812
+}
+dialog.rg-guide::backdrop{background:rgb(11 18 29 / 26%)}
+dialog.rg-guide.rg-full{margin:0;box-shadow:none}
+.rg-guide .rg-head{gap:11px;padding:13px 14px 13px var(--rg-edge)}
+.rg-guide .rg-avatar{width:42px;height:42px;flex:none}
+.rg-guide .rg-avatar .pixel-mark{display:block;width:100%;height:100%}
+.rg-guide .rg-name{min-width:0}
+.rg-guide .rg-head .rg-name h2{position:static;clip-path:none;width:auto;height:auto;overflow:visible;color:var(--ink);padding:0;border:0;font:650 1.06rem/1.34 var(--body)}
+.rg-guide .rg-name span{display:block;color:var(--muted);font:450 .77rem/1.45 var(--body)}
+.rg-guide .rg-window button,.rg-guide .rg-bar button{border-radius:50%}
+.rg-guide .rg-welcome{padding-top:clamp(20px,4.3vh,38px)}
+.rg-guide .rg-welcome h3{margin:0 0 9px;font-size:clamp(2.1rem,5vw,2.55rem)}
+.rg-guide .rg-welcome h3 em{color:var(--signal)}
+.rg-guide .rg-welcome .rg-intro-text{margin:0 0 22px;color:var(--muted);font:.97rem/1.55 var(--body);max-width:40ch;text-wrap:pretty}
+.rg-guide .rg-prompt{font-size:.925rem;gap:12px;min-height:52px;padding:12px 0}
+.rg-guide .rg-prompt span{min-width:0;overflow-wrap:anywhere}
+.rg-guide .rg-more{margin-top:8px;font-size:.875rem}
+.rg-guide .rg-scroll{scroll-padding-bottom:14px}
+.rg-guide .rg-turn{padding-top:20px}
+.rg-guide .rg-question{font-size:.93rem;border-radius:15px 15px 3px 15px;margin-bottom:18px}
+.rg-guide .rg-title{font-size:1.5rem}
+.rg-guide .rg-text{font-size:.95rem;line-height:1.63}
+.rg-guide .rg-open,.rg-guide .rg-record{max-width:100%;border-radius:9px}
+.rg-guide .rg-wait{font-size:.86rem}
+.rg-guide .rg-reply[aria-busy=true] .rg-wait::before{width:5px;height:5px;box-shadow:8px 0 var(--signal),16px 0 var(--signal);margin-right:26px}
+.rg-guide .rg-suggest:not(:empty){margin-top:16px}
+.rg-guide .rg-composer{padding:6px 0 0}
+.rg-guide .rg-editor{border-radius:15px;display:flex;flex-direction:column}
+.rg-guide .rg-editor textarea{padding:13px 14px 5px;height:54px;line-height:1.35;flex:none}
+.rg-guide .rg-editor textarea::placeholder{color:var(--muted);opacity:1}
+.rg-guide .rg-bar{padding:0 8px 8px;gap:3px;flex:none}
+.rg-guide .rg-bar [data-rg="help"]{margin-right:auto}
+.rg-guide .rg-bar .rg-submit{min-width:40px;min-height:40px}
+.rg-guide .rg-note{flex:none;width:min(var(--rg-max),calc(100% - 2 * var(--rg-edge)));color:var(--muted);font:.75rem/1.42 var(--body);margin:9px auto max(env(safe-area-inset-bottom),15px);text-wrap:pretty}
+.rg-guide .rg-note a{color:var(--signal);text-decoration:underline;text-underline-offset:2px}
+@media(max-width:540px){
+ dialog.rg-guide{--chat-gap:8px;width:calc(100vw - 16px);height:calc(100dvh - 16px);margin:auto}
+ .rg-guide .rg-head{gap:9px;padding:10px 9px 10px var(--rg-edge)}
+ .rg-guide .rg-avatar{width:38px;height:38px}
+ .rg-guide .rg-window button{min-width:38px}
+ .rg-guide .rg-note{margin-block:7px max(env(safe-area-inset-bottom),11px)}
+}
+@media(max-width:355px){
+ .rg-guide .rg-head{gap:7px;padding-left:12px}
+ .rg-guide .rg-name span{font-size:.69rem}
+ .rg-guide .rg-window button{min-width:34px}
+ .rg-guide .rg-prompt{gap:8px}
+}
+@media(max-height:710px){
+ .rg-guide .rg-welcome{padding-top:17px}
+ .rg-guide .rg-welcome h3{font-size:2rem;margin-bottom:5px}
+ .rg-guide .rg-welcome .rg-intro-text{font-size:.91rem;line-height:1.4;margin-bottom:14px}
+ .rg-guide .rg-starters .rg-prompt{font-size:.88rem;padding:8px 0;min-height:45px}
+}
+@media(max-height:540px){
+ dialog.rg-guide{margin:0;max-height:100dvh;width:100vw;height:100dvh;border-radius:0}
+ .rg-guide .rg-head{padding-block:3px}
+ .rg-guide .rg-avatar{width:32px;height:32px}
+ .rg-guide .rg-name span{display:none}
+ .rg-guide .rg-editor{flex-direction:row;align-items:center;flex-wrap:nowrap}
+ .rg-guide .rg-editor textarea{flex:1 1 45%;min-width:0;height:50px;padding:6px 9px;line-height:1.25}
+ .rg-guide .rg-bar{padding:3px}
+ .rg-guide .rg-note{font-size:.72rem;margin-block:4px max(env(safe-area-inset-bottom),6px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ html[data-motion=true] dialog.rg-guide[open]:not(.rg-full){animation:pixel-open .2s ease-out}
+ @keyframes pixel-open{from{opacity:.6;transform:translateY(10px)}}
+}

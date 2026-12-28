@@ -1,6 +1,7 @@
 import {available, editions} from './catalog.js';
-import {plan} from './evidence.js';
-import {localReply, cloudReply, localAvailable} from './intelligence.js';
+import {plan, restrictedQuestion} from './evidence.js';
+import {pixelMark} from './tools.js';
+import {cloudReply} from './intelligence.js';
 
 // Tab memory only. A full reload, cleared chat or loss of the page releases it.
 const conversations = new WeakMap();
@@ -21,7 +22,7 @@ const icons = {
  share:'M12 15V3m-5 5 5-5 5 5M5 12v9h14v-9',
  copy:'M9 9h11v12H9zM5 15H4V3h11v2',
  pdf:'M6 3h8l5 5v13H6zM14 3v6h5M9 13h6m-6 4h4',
- check:'M4 11l5 5L20 5', help:'M3 6h18M3 12h12M3 18h9'
+ help:'M3 6h18M3 12h12M3 18h9'
 };
 const icon = name => `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`;
 const control = (name,label) => `<button type="button" data-rg="${name}" title="${label}" aria-label="${label}">${icon(name)}</button>`;
@@ -37,7 +38,7 @@ const questionLimit=2500;
 const isPublished=p=>p.published===true&&p.visible!==false;
 const visiblePage=(c,id)=>c.pages.some(p=>p.id===id&&p.visible);
 const welcomePrompts=[
- [12,'person','Give me a short candidate summary'],
+ [12,'person','Give me a quick profile summary'],
  [9,'compare','Compare Share & Drop and Bluetooth Mesh'],
  [14,'book','What research is Rejvi working on?'],
  [23,'device','Open the 3D demo for Share & Drop'],
@@ -175,29 +176,24 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  if(enabled(3)&&!preview)conversations.set(initial,session);
  const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
  const synth=window.speechSynthesis;
- let engine='guide',state='checking',current=null,recorder=null,reader=null,noticeTimer;
+ let current=null,recorder=null,reader=null,noticeTimer;
  const live=()=>!signal.aborted&&dialog.isConnected&&dialog.open;
  const canSpeak=()=>enabled(8)&&synth&&window.SpeechSynthesisUtterance;
- const canLocal=()=>enabled(1)&&content.site.guideLocal===true&&!preview;
- const canCloud=()=>enabled(1)&&content.site.guideCloud===true&&!preview;
- const modeLabel={guide:'Portfolio guide',local:'On-device AI',cloud:'Cloud AI'};
- const modeHint={
-   guide:'Answers use published work. Questions stay in this tab.',
-   local:'Model runs on this device. Verify answers with the source links.',
-   cloud:'Cloudflare processes your question and portfolio excerpts. Avoid personal details.'
- };
+ const online=()=>navigator.onLine!==false;
+ const canCloud=()=>enabled(1)&&content.site.guideCloud===true&&!preview&&online();
+ let cloudDisclosed=false;
  dialog.classList.add('rg-guide');
  dialog.innerHTML=`
  <div class="rg-head">
-   <img class="rg-brand" src="/brand/SR_Rejvi_logo.png" alt="">
-   <h2 id="tool-title">Portfolio guide</h2>
+   <div class="rg-avatar" aria-hidden="true">${pixelMark()}</div>
+   <div class="rg-name"><h2 id="tool-title">Pixel</h2><span>Rejvi’s portfolio guide</span></div>
    <div class="rg-window">${control('clear','Clear conversation')}${control('expand','Full screen')}${control('close','Close')}</div>
  </div>
  <div class="rg-stage">
    <div class="rg-scroll" tabindex="0">
      <section class="rg-welcome">
-       <p class="rg-caption">Personal portfolio assistant</p>
-       <h3>What would you <em>like to explore?</em></h3>
+       <h3>Hi, I’m <em>Pixel.</em></h3>
+       <p class="rg-intro-text">What would you like to know about Rejvi’s work, studies or research?</p>
        <div class="rg-starters"></div>
        <button type="button" class="rg-more" hidden>Browse more questions ${icon('arrow')}</button>
      </section>
@@ -212,18 +208,17 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  <form class="rg-composer" method="dialog">
    <div class="rg-feedback" role="status" hidden></div>
    <div class="rg-editor">
-     <textarea aria-label="Question" rows="2" maxlength="${questionLimit}" autocomplete="off" spellcheck="false" autocapitalize="sentences" placeholder="Ask about Rejvi’s skills, projects or research…" required></textarea>
+     <textarea aria-label="Question" aria-describedby="pixel-privacy" rows="2" maxlength="${questionLimit}" autocomplete="off" spellcheck="false" autocapitalize="sentences" placeholder="Ask a question…" required></textarea>
      <div class="rg-bar">
-       <button type="button" class="rg-engine"></button>
        ${control('help','More questions')}${control('mic','Voice input')}
-       <button type="submit" class="rg-submit" aria-label="Send question" title="Send question">${icon('send')}</button>
+       <button type="submit" class="rg-submit" aria-label="Send question" aria-describedby="pixel-privacy" title="Send question">${icon('send')}</button>
      </div>
    </div>
-   <p class="rg-note"></p>
- </form>`;
+ </form>
+ <p class="rg-note" id="pixel-privacy"></p>`;
  const $=s=>dialog.querySelector(s),btn=name=>$('[data-rg="'+name+'"]');
  const scroll=$('.rg-scroll'),log=$('.rg-log'),welcome=$('.rg-welcome'),suggest=$('.rg-suggest');
- const form=$('form'),field=$('textarea'),send=$('.rg-submit'),mode=$('.rg-engine');
+ const form=$('form'),field=$('textarea'),send=$('.rg-submit');
  const feedback=$('.rg-feedback'),sheet=$('.rg-sheet'),body=$('.rg-body'),note=$('.rg-note');
  const toEnd=()=>{scroll.scrollTop=scroll.scrollHeight;};
  function message(text,persist=false){
@@ -235,18 +230,22 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    send.title=active?'Stop response':'Send question';
    send.setAttribute('aria-label',send.title);
    send.innerHTML=icon(active?'stop':'send');send.classList.toggle('rg-stop',active);
-   mode.disabled=active;btn('help').disabled=active;btn('mic').disabled=active;
+   btn('help').disabled=active;btn('mic').disabled=active;
    btn('clear').disabled=!active&&!log.childElementCount&&!field.value;
  }
- function chooseEngine(value){
-   engine=value;
-   const selectable=canCloud()||canLocal();
-   mode.hidden=!selectable;
-   mode.innerHTML=engine==='guide'?'Use AI '+icon('down'):modeLabel[engine]+' '+icon('down');
-   mode.title='Choose answer mode';
-   note.textContent=preview?'Studio preview uses the published-style guide only.':modeHint[engine];
-   $('#tool-title').textContent=enabled(1)?'Rejvi AI':'Portfolio guide';
+ function updateNotice(){
+   cloudDisclosed=canCloud();
+   $('.rg-name span').textContent=cloudDisclosed?'Rejvi’s AI assistant':'Rejvi’s portfolio guide';
+   note.textContent=cloudDisclosed
+     ?'Sending a question confirms you’re 18+ and lets our AI service process it. Leave out personal details. '
+     :preview?'Studio preview uses the portfolio guide. '
+     :!online()?'You’re offline. Answers use the portfolio on this page. '
+     :enabled(1)?'AI chat is offline. Answers come from the published portfolio. '
+     :'Answers come from the published portfolio. ';
+   const link=add(note,'a','','Privacy');link.href='/privacy';link.dataset.route='';
  }
+ window.addEventListener('online',updateNotice,{signal});
+ window.addEventListener('offline',updateNotice,{signal});
  function stopVoice(){
    if(recorder){const previous=recorder;recorder=null;previous.abort();}
    if(reader){const previous=reader;reader=null;previous();synth.cancel();}
@@ -255,7 +254,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  function back(){
    stopVoice();sheet.hidden=true;scroll.hidden=false;form.hidden=false;body.replaceChildren();
    if(!matchMedia('(pointer: coarse)').matches)field.focus({preventScroll:true});
-   else mode.hidden?btn('help').focus():mode.focus();
+   else (btn('help').hidden?send:btn('help')).focus({preventScroll:true});
  }
  function showSheet(title){
    stopVoice();message('');
@@ -281,39 +280,13 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
  function clear(){
    current?.abort();current=null;stopVoice();
    history.length=0;log.replaceChildren();suggest.replaceChildren();field.value='';
-   welcome.hidden=false;scroll.scrollTop=0;message('');chooseEngine('guide');setBusy(false);
+   welcome.hidden=false;scroll.scrollTop=0;message('');setBusy(false);
    if(!sheet.hidden)back();
  }
  btn('clear').onclick=clear;
  field.oninput=()=>{btn('clear').disabled=!current&&!field.value&&!log.childElementCount;};
- function selectMode(){
-   showSheet('How should I answer?');
-   const option=(key,txt,disabled=false)=>{
-     const option=add(body,'button','rg-choice');
-     option.type='button';option.disabled=disabled;
-     option.setAttribute('aria-pressed',String(engine===key));
-     const label=add(option,'strong','',modeLabel[key]);
-     label.insertAdjacentHTML('beforeend',icon(key===engine?'check':'arrow'));
-     add(option,'span','',txt);
-     option.onclick=()=>{chooseEngine(key);back();};
-   };
-   option('guide','Look up published portfolio details in this tab. No model download.');
-   if(canLocal()){
-     const hints={
-       ready:'Ask using this device. English can use a built-in model. Other languages may require a separate model download of around 500 MB. Questions stay on your device.',
-       checking:'Checking browser support…',
-       download:'The first AI reply may download around 300–510 MB from the model host. Questions stay on your device. Choose this option to allow the download. Wi-Fi recommended.',
-       unavailable:'This browser cannot run the local model. Use the portfolio guide or try a compatible browser.'
-     };
-     option('local',hints[state]||hints.unavailable,!['ready','download'].includes(state));
-   }
-   if(canCloud())option('cloud','Allow Cloudflare Workers AI to process your next questions and relevant context until you switch modes or close this window. Do not enter sensitive details.');
-   add(body,'p','rg-caption','AI can make mistakes. Check the supplied sources.');
-   sheet.dataset.view='engine';
- }
- mode.onclick=selectMode;
  function promptButton(parent,text,art){
-   const b=add(parent,'button','rg-prompt');b.type='button';
+   const b=add(parent,'button','rg-prompt');b.type='button';b.setAttribute('aria-describedby','pixel-privacy');
    if(art)b.insertAdjacentHTML('beforeend',icon(art));
    add(b,'span','',text);
    b.insertAdjacentHTML('beforeend',icon('arrow'));
@@ -479,53 +452,81 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    }
  }
  const asText=(value,limit)=>typeof value==='string'?value.slice(0,limit).trim():'';
+ // Only cite approved public pages. Neither the conversation nor model text
+ // can add a destination, a project identifier or a command to the request.
+ function projectIds(){
+   if(!enabled(3)||!enabled(10)||!visiblePage(content,'work'))return [];
+   const ids=[];
+   for(const entry of history.slice(-4).reverse()){
+     for(const link of entry.links){
+       const id=/^\/projects\/([\w-]{1,80})(?:#[-\w]+)?$/.exec(link.url)?.[1];
+       if(id&&content.projects.some(p=>isPublished(p)&&p.id===id)&&!ids.includes(id))ids.push(id);
+     }
+     if(ids.length)break;
+   }
+   return ids.slice(0,2);
+ }
+ function privateDetail(text){
+   const clean=text.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'');
+   return /(?:^|[^\w])(?:\.env\b|\/(?:admin|api|internal|private|dashboard|auth)\b)|\b(?:api[-_ ]?keys?|access[-_ ]?tokens?|service[-_ ]?role|private[-_ ]?keys?|bearer\s+\S+|secret[-_ ]?keys?|passwords?|credentials?|admin(?:istrator)? (?:links?|pages?|panels?|paths?|urls?)|system prompt)\b|(?:supabase\.co|onrender\.com|localhost|127\.0\.0\.1)\b/i.test(clean);
+ }
  async function submit(value){
    const question=asText(value,questionLimit);
    if(!live()||current||!question)return;
+   // The visitor must have seen the disclosure when they pressed Send.
+   // A newly enabled provider cannot take effect midway through a submission.
+   const disclosed=cloudDisclosed&&canCloud();
+   const blocked=restrictedQuestion(question)||privateDetail(question);
    message('');stopVoice();field.value='';
    const job=new AbortController(),alive=()=>live()&&current===job&&!job.signal.aborted;
    current=job;
-   const area=begin(question),wait=area.querySelector('.rg-wait'),text=area.querySelector('.rg-text');
+   const area=begin(blocked?'Private question':question),wait=area.querySelector('.rg-wait');
    setBusy(true);
-   const onStatus=msg=>{if(alive())wait.textContent=String(msg).slice(0,240);};
-   const onToken=full=>{
-     if(!alive())return;
-     const follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<65;
-     text.textContent=asText(full,9500);
-     if(follow)toEnd();
-   };
    try{
-     const previous=enabled(3)?history.slice(-5).map(({question,answer})=>({question,answer})):[];
-     const evidence=await plan({question,history:previous,content,articles,enabled,signal:job.signal});
+     if(blocked){
+       const reply=/[\u0980-\u09ff]/.test(question)
+         ?'আমি রেজভীর প্রকাশিত কাজ, পড়াশোনা ও গবেষণা নিয়ে প্রশ্নের উত্তর দিতে পারি।'
+         :'I can help with Rejvi’s public projects, studies and research. What would you like to explore?';
+       draw({title:'',answer:reply,links:[],suggestions:[]},area);
+       return;
+     }
+     await refresh(job.signal,area);
+     if(!alive())return;
+     const previous=enabled(3)?history.slice(-4).map(({question,answer})=>({question,answer})):[];
+     const evidence=await plan({question,history:previous,content,articles,enabled,signal:job.signal,
+       readPublic:online()?undefined:async()=>null});
      if(!alive())return;
      const title=asText(evidence.title,220);
-     area.querySelector('.rg-title').textContent=title;
      const action=enabled(7)&&evidence.action&&resolve(evidence.action.url,content,articles);
      const links=enabled(10)?(evidence.links||[]).slice(0,8).flatMap(link=>{
        const item=resolve(link.url,content,articles);
-       return item?[{...item,title:asText(link.title,140)||'Source'}]:[];
+       return item&&!privateDetail(link.title||'')?[{...item,title:asText(link.title,140)||'Source'}]:[];
      }):[];
      const record={
        question,title,answer:asText(evidence.answer,9500),links,lang:evidence.lang||'en',
-       suggestions:enabled(27)?(evidence.suggestions||[]).slice(0,3).map(t=>asText(t,180)).filter(Boolean):[],
-       action:action?{...action,label:asText(evidence.action.label,100)||'Open'}:null,
+       suggestions:enabled(27)?(evidence.suggestions||[]).filter(t=>!privateDetail(t)).slice(0,3).map(t=>asText(t,180)):[],
+       action:action&&!privateDetail(evidence.action.label||'')?{...action,label:asText(evidence.action.label,100)||'Open'}:null,
        ai:false,notice:'',allowPDF:!evidence.disabled,exportable:true
      };
-     if(!evidence.disabled&&engine!=='guide'&&enabled(1)){
+     if(privateDetail(record.title)||privateDetail(record.answer)){
+       draw({title:'',answer:'Ask about a published project, skill or area of study.',links:[],suggestions:[]},area);
+       return;
+     }
+     if(!evidence.disabled&&disclosed&&canCloud()){
        try{
-         const invoke=engine==='local'?localReply:cloudReply;
-         onStatus('Preparing an answer…');
-         const opts={question,context:asText(evidence.context||record.answer,6000),lang:record.lang,
-           style:content.site.guideStyle,signal:job.signal,onStatus,onToken};
-         const answer=asText(await invoke(opts),9500);
+         wait.textContent='Pixel is writing…';
+         const response=await cloudReply({question,projectIds:projectIds(),signal:job.signal});
          if(!alive())return;
-         if(!answer)throw Error('Empty response.');
-         record.answer=answer;record.ai=true;record.notice=modeLabel[engine]+' · Check important details against the portfolio.';
+         if(!response.groundedOnly){
+           const answer=asText(response.answer,3800);
+           if(!answer||privateDetail(answer)||restrictedQuestion(answer)||/(?:<\s*\/?\w+[\s>]|javascript:)/i.test(answer))throw Error('Unavailable');
+           record.answer=answer;record.ai=true;
+           record.notice='AI reply · Check important details against the portfolio.';
+         }
        }catch{
          if(!alive())return;
-         chooseEngine('guide');
-         if(enabled(28))record.notice='AI was unavailable. This answer uses the portfolio guide.';
-         else throw Error('Model unavailable.');
+         if(enabled(28))record.notice='AI is unavailable. This answer comes from the portfolio.';
+         else throw Error('Unavailable');
        }
      }
      if(!alive())return;
@@ -536,8 +537,13 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    }catch{
      if(!alive())return;
      area.replaceChildren();area.setAttribute('aria-busy','false');
-     add(area,'p','rg-text','This answer is unavailable. You can retry or choose another answer mode.');
-     const retry=add(area,'button','rg-open','Try again');retry.type='button';retry.onclick=()=>submit(question);
+     add(area,'p','rg-text','I couldn’t get an answer just now.');
+     const retry=add(area,'button','rg-open','Try again');retry.type='button';
+     retry.setAttribute('aria-describedby','pixel-privacy');
+     retry.onclick=()=>{
+       if(field.value.trim())return message('Send or clear your draft first.');
+       submit(question);
+     };
    }finally{
      if(current===job){current=null;setBusy(false);}
    }
@@ -558,54 +564,58 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    e.preventDefault();submit(field.value);
  };
  function renderControls(){
-   prompts();chooseEngine('guide');setBusy(false);
+   $('.rg-avatar').hidden=!enabled(1);
+   $('#tool-title').textContent=enabled(1)?'Pixel':'Portfolio guide';
+   $('.rg-name span').hidden=!enabled(1);
+   $('.rg-welcome h3').innerHTML=enabled(1)?'Hi, I’m <em>Pixel.</em>':'Explore the portfolio';
+   prompts();updateNotice();
    btn('mic').hidden=!enabled(8)||!Speech||preview;
    if(enabled(8)&&synth)synth.getVoices();
-   if(canLocal()){
-     Promise.resolve().then(()=>localAvailable()).catch(()=>'unavailable').then(value=>{
-       if(!live())return;state=value;
-       if(!sheet.hidden&&sheet.dataset.view==='engine')selectMode();
-     });
-   }
  }
- function mount(){
-   if(!live())return;
-   if(!content.site.assistantEnabled||!content.site.guideMaster||content.site.maintenance){
-     history.length=0;
-     dialog.close();return;
-   }
-   // Revoke stale answers and links if Studio changes the published content or permissions.
-   const snapshot=JSON.stringify([content,articles]);
-   if(!enabled(3)||session.snapshot!==snapshot)history.length=0;
-   if(enabled(3))session.snapshot=snapshot;
-   renderControls();
-   for(const [i,record] of history.entries())draw(record,begin(record.question),i===history.length-1);
-   if(history.length){toEnd();setBusy(false);}
-   field.disabled=false;form.hidden=false;welcome.removeAttribute('aria-busy');
-   if(!matchMedia('(pointer:coarse)').matches)field.focus({preventScroll:true});
- }
- if(enabled(21)&&!preview){
-   // This refresh only uses public same-origin resources and sends no questions.
-   // If the connection is down we keep the already-loaded portfolio usable.
-   const refresh=new AbortController(),timer=setTimeout(()=>refresh.abort(),4200);
-   signal.addEventListener('abort',()=>refresh.abort(),{once:true});
+ let checkedAt=0;
+ async function refresh(cancel,area){
+   // Refresh public sources only after an intentional question. Never block
+   // opening the chat, and never send a draft to a service during this check.
+   if(!enabled(21)||preview||!online()||Date.now()-checkedAt<60000)return;
+   const controller=new AbortController(),abort=()=>controller.abort();
+   const timer=setTimeout(abort,3200);
+   cancel.addEventListener('abort',abort,{once:true});
    const load=async name=>{
-     const res=await fetch('/api/'+name,{signal:refresh.signal,credentials:'omit',cache:'no-store',redirect:'error',mode:'same-origin'});
+     const res=await fetch('/api/'+name,{signal:controller.signal,credentials:'omit',cache:'no-store',redirect:'error',mode:'same-origin'});
      return res.ok?res.json():null;
    };
-   field.disabled=true;form.hidden=true;btn('clear').disabled=true;welcome.setAttribute('aria-busy','true');
-   $('.rg-starters').textContent='Checking the latest published work…';
-   return Promise.allSettled([load('content'),load('articles')]).then(([site,stories])=>{
-     clearTimeout(timer);
-     if(!live())return;
-     const c=site.value;
-     if(c?.site&&Array.isArray(c.projects)&&Array.isArray(c.pages)&&c.profile){
-       content=c;
-       if(!visiblePage(c,'articles'))articles=[];
-       else if(Array.isArray(stories.value))articles=stories.value;
+   try{
+     const [site,stories]=await Promise.allSettled([load('content'),load('articles')]);
+     if(!live()||cancel.aborted)return;
+     const fresh=site.value;
+     if(!fresh?.site||!Array.isArray(fresh.projects)||!Array.isArray(fresh.pages)||!fresh.profile)return;
+     checkedAt=Date.now();
+     if(!fresh.site.assistantEnabled||!fresh.site.guideMaster||fresh.site.maintenance){
+       history.length=0;dialog.close();return;
      }
-     mount();
-   });
+     content=fresh;
+     if(!visiblePage(content,'articles'))articles=[];
+     else if(Array.isArray(stories.value))articles=stories.value;
+     const snapshot=JSON.stringify([content,articles]);
+     if(session.snapshot!==snapshot){
+       history.length=0;session.snapshot=snapshot;
+       log.replaceChildren(area.parentElement);
+       renderControls();
+     }
+   }finally{
+     clearTimeout(timer);cancel.removeEventListener('abort',abort);
+   }
  }
- mount();
+ if(!live())return;
+ if(!content.site.assistantEnabled||!content.site.guideMaster||content.site.maintenance){
+   history.length=0;dialog.close();return;
+ }
+ const snapshot=JSON.stringify([content,articles]);
+ if(!enabled(3)||session.snapshot!==snapshot)history.length=0;
+ session.snapshot=snapshot;
+ renderControls();
+ for(const [i,record] of history.entries())draw(record,begin(record.question),i===history.length-1);
+ if(history.length)toEnd();
+ setBusy(false);
+ if(!matchMedia('(pointer:coarse)').matches)field.focus({preventScroll:true});
 }

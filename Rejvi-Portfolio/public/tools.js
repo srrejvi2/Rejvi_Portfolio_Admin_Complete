@@ -110,7 +110,7 @@ function palette(dialog, index, site, open) {
   const list = dialog.querySelector('[role=listbox]');
   const actions = ['assistant', 'terminal'].filter(k => site[k + 'Enabled'] !== false)
     .map(action => ({
-      title: action === 'assistant' && site.guideMaster && site.guide01 ? 'Rejvi AI · Portfolio guide' : buttons[action],
+      title: action === 'assistant' && site.guideMaster && site.guide01 ? 'Ask Pixel · Portfolio guide' : buttons[action],
       action, category: 'Tool'
     }));
   let entries = [], selected = 0;
@@ -337,6 +337,155 @@ async function share(dialog, value) {
   target.querySelector('svg').setAttribute('aria-label', 'QR code for ' + url.href);
 }
 
+// Separate paint IDs let the dock and the chat header share this original portrait.
+let pixelId = 0;
+export function pixelMark() {
+  const id = 'pixel' + ++pixelId;
+  return `<svg viewBox="0 0 96 96" class="pixel-mark" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="${id}-shell" x2=".25" y2="1">
+        <stop stop-color="#fff"/><stop offset=".57" stop-color="#f2f6ff"/><stop offset="1" stop-color="#a6b6ce"/>
+      </linearGradient>
+      <linearGradient id="${id}-glass" x2=".4" y2="1">
+        <stop stop-color="#344356"/><stop offset=".45" stop-color="#182434"/><stop offset="1" stop-color="#090f19"/>
+      </linearGradient>
+    </defs>
+    <circle cx="48" cy="48" r="47" fill="#151e2d" stroke="#425268" stroke-width="1.5"/>
+    <ellipse cx="43" cy="83" rx="19" ry="3" fill="#070e17"/>
+    <g stroke="#0d1827" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path fill="url(#${id}-shell)" d="M31 60Q21 60 18 71a5 5 0 0 0 9 4l7-10ZM55 60q7-5 17 3l2 8q-10 2-18-3Z"/>
+      <path fill="url(#${id}-shell)" d="M27 60Q43 52 59 60l-1 12q-2 10-15 10T28 72Z"/>
+      <path fill="none" stroke="#155ecd" stroke-width="3" d="M39 74v-9h5q6 0 6 3.5T44 72h-5"/>
+      <g class="pixel-head">
+        <path fill="none" stroke="#8a9ab7" stroke-width="2.5" d="M43 22l5-9"/>
+        <circle cx="48" cy="13" r="3.6" fill="#5abaff" stroke="#b7ebff"/>
+        <rect x="10" y="34" width="66" height="15" rx="6" fill="#3788ed"/>
+        <path fill="url(#${id}-shell)" d="M15 38c0-13 8-19 28-19s28 6 28 19v5c0 11-7 16-28 16s-28-5-28-16Z"/>
+        <rect x="21" y="28" width="46" height="25.5" rx="12" fill="url(#${id}-glass)" stroke="#889bb2"/>
+        <g class="pixel-eyes" stroke="#90e2ff" stroke-width="4.5">
+          <path d="M34 37v5m20-5v5"/>
+        </g>
+        <path d="M41 45q3 3.5 6 0" stroke="#fff" stroke-width="2" fill="none"/>
+      </g>
+      <g class="pixel-arm">
+        <path d="M68 65l5-10 8 4-4 10q-1 5-6 3t-3-7Z" fill="#a3b6d7"/>
+        <path d="M71 59l9 4" fill="none" stroke="#297cf5" stroke-width="3.7"/>
+        <g class="pixel-hand">
+          <path fill="url(#${id}-shell)" d="M73 56l-4-8a2.4 2.4 0 0 1 4.5-2l1.6 3.5.5-9.4a2.4 2.4 0 0 1 4.8.3l-.2 5.4 1.8-6.2a2.4 2.4 0 0 1 4.6 1.4l-1.8 6 1.9-3a2.4 2.4 0 0 1 4.1 2.5L85 56q-6 7-12 0Z"/>
+        </g>
+      </g>
+    </g>
+  </svg>`;
+}
+
+// Keep hints infrequent across navigation. After a conversation, only respond to interaction.
+const pixelHints = ['Ask me', 'Questions about my work?', 'Ask me about a project'];
+let nextHint = 0, hintIndex = 0, greeted = false;
+function mountPixel(signal) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'pixel-launch';
+  button.dataset.assistant = '';
+  button.setAttribute('aria-label', 'Ask Pixel');
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('translate', 'no');
+  button.innerHTML = pixelMark() + '<span class="pixel-hint" aria-hidden="true">Ask me</span>';
+  document.body.append(button);
+  const hint = button.querySelector('.pixel-hint');
+  const footer = document.querySelector('#footer');
+  let hintTimer, hideTimer, step, rise = 0, right = false;
+  const quiet = () => {
+    clearTimeout(hideTimer);
+    button.classList.remove('pixel-hello');
+  };
+  function greet() {
+    if (greeted || document.hidden || signal.aborted) return;
+    const root = document.documentElement;
+    if (!root.classList.contains('introduced')) {
+      hintTimer = setTimeout(greet, 1000);
+      return;
+    }
+    if (root.dataset.motion === 'true' && getComputedStyle(button).visibility === 'visible' &&
+        !document.querySelector('dialog[open]') && !button.matches(':focus-visible,:hover')) {
+      hint.textContent = pixelHints[hintIndex++ % pixelHints.length];
+      button.classList.add('pixel-hello');
+      schedule();
+      hideTimer = setTimeout(quiet, 3900);
+    }
+    nextHint = Date.now() + 32000;
+    hintTimer = setTimeout(greet, 32000);
+  }
+  function resume() {
+    quiet();
+    clearTimeout(hintTimer);
+    if (!document.hidden && !greeted) hintTimer = setTimeout(greet, Math.max(2200, nextHint - Date.now()));
+  }
+  // Leave the footer and form controls reachable even on narrow screens.
+  function position() {
+    step = 0;
+    const box = button.getBoundingClientRect();
+    const edge = box.bottom + rise;
+    const limit = Math.min(edge, (footer?.getBoundingClientRect().top ?? innerHeight) - 10);
+    const controls = [];
+    if (limit > edge - 120) {
+      for (const control of document.querySelectorAll('#main :is(a,button,input,textarea,select,summary)')) {
+        const rect = control.getBoundingClientRect();
+        if (rect.top > edge + 5 || rect.bottom < edge - 120 - box.height - 5) continue;
+        // Project covers remain usable around the button. Protect their smaller actions.
+        if (control.localName === 'a' && rect.height > 2 * box.height && rect.width > 2 * box.width) continue;
+        controls.push(rect);
+      }
+      controls.sort((a,b) => b.bottom - a.bottom);
+    }
+    function bottomAt(left) {
+      let y = limit;
+      for (const rect of controls) {
+        if (rect.left > left + box.width + 5 || rect.right < left - 5) continue;
+        if (rect.bottom > y - box.height - 5 && rect.top < y + 5) y = rect.top - 8;
+      }
+      return y;
+    }
+    // Pick a less crowded corner at the top of the page. Never swap sides while reading.
+    const gap = right ? document.documentElement.clientWidth - box.right : box.left;
+    const other = document.documentElement.clientWidth - gap - box.width;
+    if (scrollY <= 0) right = bottomAt(gap) < edge - 90 && bottomAt(other) > edge - 60;
+    const y = bottomAt(right ? other : gap);
+    const label = hint.getBoundingClientRect();
+    const mid = y - box.height / 2;
+    const busy = controls.some(rect => rect.left < label.right && rect.right > label.left &&
+      rect.top < mid + label.height / 2 && rect.bottom > mid - label.height / 2);
+    button.classList.toggle('pixel-right', right);
+    button.classList.toggle('pixel-busy', busy);
+    button.classList.toggle('pixel-away', y < box.height + 88 || edge - y > 120);
+    const shift = Math.max(0, Math.min(120, Math.ceil(edge - y)));
+    if (shift !== rise) {
+      rise = shift;
+      button.style.setProperty('--pixel-rise', rise + 'px');
+    }
+  }
+  function schedule() {
+    if (!step) step = requestAnimationFrame(position);
+  }
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+  observer?.observe(document.querySelector('#main'));
+  window.addEventListener('scroll', schedule, { passive: true, signal });
+  window.addEventListener('resize', schedule, { signal });
+  document.addEventListener('visibilitychange', resume, { signal });
+  document.addEventListener('rejvi-motion-stop', quiet, { signal });
+  button.addEventListener('click', quiet, { signal });
+  button.addEventListener('pointerenter', schedule, { signal });
+  button.addEventListener('focus', schedule, { signal });
+  signal.addEventListener('abort', () => {
+    quiet();
+    clearTimeout(hintTimer);
+    cancelAnimationFrame(step);
+    observer?.disconnect();
+    button.remove();
+  }, { once: true });
+  schedule();
+  resume();
+}
+
 export function mountTools(content, articles, cleanup) {
   const { site } = content;
   if (site.maintenance) return;
@@ -344,13 +493,8 @@ export function mountTools(content, articles, cleanup) {
   const { signal } = controller;
   let active;
   let index;
-  if (site.guideMaster && site.assistantEnabled) {
-    const intro = document.querySelector('.opening .lead-copy .overline');
-    intro?.insertAdjacentHTML('beforeend', `<button type="button" class="rg-intro" data-assistant aria-haspopup="dialog" translate="no">
-      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
-        <path d="M4 18V6q0-3 3-3h11q3 0 3 3v9q0 3-3 3H9l-5 4zM8 9h9m-9 4h5"/>
-      </svg>${site.guide01 ? 'Ask Rejvi AI' : 'Ask the guide'}</button>`);
-  }
+  const hasPixel = site.guideMaster && site.guide01 && site.assistantEnabled;
+  if (hasPixel) mountPixel(signal);
   if (location.pathname.startsWith('/projects/')) index = directory(content, articles);
   function open(mode, value) {
     if (site[mode + 'Enabled'] === false || (document.querySelector('dialog[open]') && !active?.open)) return;
@@ -358,13 +502,14 @@ export function mountTools(content, articles, cleanup) {
     active?.remove();
     const panel = document.querySelector('#directory-panel');
     if (panel?.contains(document.activeElement) && panel.hidden) document.querySelector('#directory')?.focus();
+    if (mode === 'assistant') greeted = true;
     const dialog = document.createElement('dialog');
     active = dialog;
     dialog.className = 'portfolio-tool tool-' + mode;
     dialog.setAttribute('aria-labelledby', 'tool-title');
     dialog.setAttribute('translate', 'no');
     dialog.innerHTML = `<div class="tool-head">
-      <h2 id="tool-title">${buttons[mode]}</h2>
+      <h2 id="tool-title">${mode === 'assistant' && hasPixel ? 'Pixel' : buttons[mode]}</h2>
       <button type="button" aria-label="Close">×</button>
     </div>`;
     dialog.querySelector('button').onclick = () => dialog.close();
@@ -396,7 +541,7 @@ export function mountTools(content, articles, cleanup) {
         const message = document.createElement('p');
         message.className = 'rg-opening';
         message.setAttribute('role', 'status');
-        message.textContent = 'Opening portfolio guide…';
+        message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
         dialog.append(message);
         import('./guide.js').then(({mountGuide}) => {
           if (!dialog.open || !dialog.isConnected) return;
@@ -405,7 +550,7 @@ export function mountTools(content, articles, cleanup) {
           if (!dialog.open || !dialog.isConnected) return;
           dialog.classList.remove('rg-guide');
           dialog.replaceChildren();
-          dialog.innerHTML = '<div class="tool-head"><h2 id="tool-title">Portfolio guide</h2><button type="button" aria-label="Close">×</button></div>';
+          dialog.innerHTML = `<div class="tool-head"><h2 id="tool-title">${hasPixel ? 'Pixel' : 'Portfolio guide'}</h2><button type="button" aria-label="Close">×</button></div>`;
           dialog.querySelector('button').onclick = () => dialog.close();
           if (site.guide28) conversation(dialog, index, content, false);
           else dialog.insertAdjacentHTML('beforeend','<p class="rg-opening">The guide is unavailable. Please refresh and try again.</p>');

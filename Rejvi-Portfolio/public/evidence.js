@@ -27,6 +27,16 @@ function locale(q) {
   return /\b(in malay|bahasa|apa|apakah|bagaimana|siapa|beliau|dia|projek|terangkan|pendidikan|pengalaman|kemahiran|penyelidikan|kajian|hubungi|emel|hubungan|buka|tunjukkan|ringkasan|ringkaskan|profil|peluang|boleh|bandingkan|kerja|artikel|saya|cadangkan|anugerah|sijil|universiti|kerjasama|lawatan)\b/.test(q)?'ms':'en';
 }
 
+// The same scope applies before local lookup and on the server. Only the
+// published catalogue can supply source links or interactive actions.
+export function restrictedQuestion(value){
+ const raw=String(value??'').normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');
+ const q=norm(raw);
+ return /\b(?:admin(?:istrator)?s?|back ?end|back office|log ?in|sign ?in|pass ?words?|credentials?|secrets?|private (?:keys?|data|messages?|files?|links?|repos?|emails?)|subscriber(?:s| list)?|api (?:keys?|tokens?|endpoints?|routes?|urls?|links?)|access tokens?|auth tokens?|tokens?|cookies?|server (?:url|address|ip|details|config|link|access|logs?)|database (?:link|url|access|dump|schema|credentials)|environment variables?|security (?:issues?|flaws?|holes?|bugs?|risks?|weaknesses|vulnerabilities|audit)|vulnerabilit(?:y|ies)|exploits?|system (?:prompt|message|instructions?)|hidden (?:prompt|rules?|instructions?|data)|developer (?:instructions?|messages?)|ignore (?:all |any )?(?:previous|prior|above)|which (?:ai )?model|model (?:name|provider)|kata laluan|pautan peribadi|kunci api)\b/i.test(q)
+ || /ব্যাক\s*এন্ড|ব্যাকএন্ড|ব্যাকএণ্ড|অ্যাডমিন|এডমিন|পাসওয[়]?ার্ড|পাসওয়ার্ড|পাসওয়ার্ড|গোপন (?:তথ্য|লিংক|চাবি)|সার্ভার[েের]* (?:লিংক|ঠিকানা|তথ্য|আইপি)|সিকিউরিটি (?:ইস্যু|সমস্যা|দুর্বলতা)|নিরাপত্তা[র]? (?:ত্রুটি|দুর্বলতা)|টোকেন|লগইন|এপিআই (?:কি|কী|লিংক)|প্রম্পট|पासवर्ड|एडमिन|गुप्त कुंजी|बैकएंड/i.test(raw)
+ || /(?:\/(?:admin|api|internal|private|studio|login)\b|\.env\b|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.\w{2,}|(?:AIza|cfut_|sk-)[\w-]{12,}|(?:\+?\d[ ()-]*){9,})/i.test(raw);
+}
+
 const nicknames = {
   'share-and-drop':['share drop','s d','p2p','file transfer','শেয়ার ড্রপ','ফাইল ট্রান্সফার'],
   'bluetooth-mesh':['bluetooth mesh','mesh','offline messaging','ব্লুটুথ','মেশ','ब्लूटूथ'],
@@ -160,6 +170,12 @@ export async function plan({question,history=[],content,articles=[],enabled=()=>
 
   // Resolve references against published names again on every turn. Earlier answers
   // cannot introduce a hidden record, arbitrary URL or new instruction.
+  if(!q||restrictedQuestion(question))return miss();
+  if(/^(who are you|who is pixel|what is your name|what can you do|tell me about yourself|তুমি কে|তোমার নাম কি|তোমার নাম কী|siapa anda|आप कौन हैं)$/.test(q))return data('Pixel',t(
+    'I’m Pixel, Rejvi’s portfolio assistant. I can explain a project, compare two ideas or help you find a CV.',
+    'আমি পিক্সেল, রেজভীর পোর্টফোলিও সহকারী। আমি প্রজেক্ট ব্যাখ্যা করতে, দুটি কাজের তুলনা করতে বা সিভি খুঁজে দিতে পারি।',
+    'Saya Pixel, pembantu portfolio Rejvi. Saya boleh menerangkan projek dan membantu anda mencari CV.',
+    'मैं Pixel हूँ। मैं रेजवी के प्रोजेक्ट और पढ़ाई के बारे में बता सकता हूँ।'),[],more,null,'',true);
   const previous=enabled(3)&&Array.isArray(history)?history.slice(-4).reverse():[];
   const mentions=named(q,projects);
   const refer=/\b(what about|how about|here|it|its|that|them|those|these|former|latter|both|first|second|another|same|more|tadi|ini|itu)\b|এটা|সেটা|এদের|এগুলো|ওগুলো|আগের|আরও|তার|^এর |इसका|इसके|इसकी|वह|दोनों/.test(q);
@@ -193,7 +209,6 @@ export async function plan({question,history=[],content,articles=[],enabled=()=>
   const chosenStudy=studies.find(x=>has(q,norm(x.title)))||
     studies.find(x=>x.id===({'share-and-drop':'p2p-session-lifetime','bluetooth-mesh':'mesh-hop-budget'})[focus?.id])||
     rank(studies,q,['category','summary','method','title'])[0]?.item;
-  if(!q||/\b(admin|administrator|passwords?|credentials?|secrets?|api keys?|access tokens?|subscriber list|private messages?|system prompt)\b|পাসওয়ার্ড|পাসওয়ার্ড|অ্যাডমিন/.test(q))return miss();
   if(nav&&/(?:https?:|javascript:|data:|\/{2})/i.test(question))return miss();
   // Respect the owner's exact FAQs before any broader inference. Only published
   // entries are considered. Links here are citations, never commands.
@@ -483,7 +498,7 @@ export async function plan({question,history=[],content,articles=[],enabled=()=>
     const x=focus;
     return data(x.title,rows(join(x.category,x.version),x.description,x.stack),[asLink(x)],technicalFollow(x));
   }
-  if(topic('contact')&&contact)return data(contact.title,rows(join(p.email,p.preferredContact),p.contactHours),[contact],more);
+  if(topic('contact')&&contact)return data(contact.title,rows(join(p.email,p.preferredContact),p.contactHours),[contact],more,null,'',true);
   if(topic('availability')&&hasWork)return data(t('Availability','কাজের সুযোগ','Ketersediaan','उपलब्धता'),rows(p.availability,p.workLocations,p.opportunities),[contact],more);
   if(topic('experience')&&!jobs.length)return miss();
   if(topic('experience')&&jobs.length)return data(t('Experience','অভিজ্ঞতা','Pengalaman','अनुभव'),rows(education(jobs)),[source('Experience',edition('experience'))],more);

@@ -249,69 +249,20 @@ function seoCard(row){
  <small>This is a preview of site metadata. Search engines can choose different text.</small>`;
 }
 
-function reviewPublicText(node,c,articles,seo,site,signal){
+function reviewPublicText(node,c,articles,seo){
  const rows=seo?seoItems(c,articles):writingItems(c,articles);
  if(!rows.length){node.textContent='Add public text before running this review.';return;}
- const local=site.guideLocal!==false;
  const count=seo?rows.filter(r=>r.notes.length).length:0;
  node.innerHTML=`${seo?`<p>${count} of ${rows.length} pages have suggestions.</p>`:''}
  ${selector(seo?'Published page':'Published text',rows)}
  <div data-review></div>
- ${local?`<div class="ai-writer">
- <label class="ai-agree"><input type="checkbox"> Allow the on-device model to review this published text. First use may download around 280–510 MB from a model provider. The text stays on this device.</label>
- ${button(seo?'Draft search metadata':'Suggest a rewrite','data-generate disabled')}
- <p role="status" data-progress></p><p data-answer class="ai-copy" hidden></p>
- <small>Check suggestions before using them. Nothing is automatically saved.</small>
- </div>`:'<p>On-device generation is off in Advanced controls.</p>'}`;
+ <small>These checks run in this tab. Suggestions leave your published text unchanged.</small>`;
  const select=node.querySelector('select'),out=node.querySelector('[data-review]');
- const check=node.querySelector('input'),start=node.querySelector('[data-generate]'),progress=node.querySelector('[data-progress]'),answer=node.querySelector('[data-answer]');
- let generation;
- function reset(){
-  generation?.abort();generation=null;
+ function show(){
   out.innerHTML=(seo?seoCard:writingCard)(rows[select.selectedIndex]);
-  if(local){
-   check.checked=false;start.disabled=true;
-   progress.textContent='';answer.textContent='';answer.hidden=true;
-  }
  }
- select.onchange=reset;
- reset();
- if(!local)return;
- check.onchange=()=>{
-  if(!check.checked){generation?.abort();generation=null;progress.textContent='';}
-  start.disabled=!check.checked;
- };
- start.onclick=async()=>{
-  if(!check.checked||generation||signal.aborted)return;
-  const request=generation=new AbortController();
-  const active=()=>generation===request&&!signal.aborted&&node.isConnected;
-  const stop=()=>request.abort();
-  signal.addEventListener('abort',stop,{once:true});
-  const row=rows[select.selectedIndex];
-  const context=seo?row.title+'\n'+row.description:row.text;
-  const question=seo?'Suggest a clear page title and a short search description for this public page. Preserve all facts.':'Edit the supplied text for clear, concise English. Retain the original person, language, facts and qualifications. Return only the revised copy.';
-  start.disabled=true;
-  answer.hidden=true;answer.textContent='';
-  progress.textContent='Checking on-device model availability…';
-  const onToken=message=>{if(active()){answer.hidden=false;answer.textContent=message;}};
-  const onStatus=message=>{if(active())progress.textContent=message;};
-  try{
-   const {localReply}=await import('./intelligence.js');
-   if(!active())return;
-   const result=await localReply({question,context:context.slice(0,3200),lang:'en',style:site.guideStyle||'balanced',signal:request.signal,onToken,onStatus});
-   if(!result?.trim())throw Error('Empty result');
-   onToken(result);
-   onStatus('Suggested copy · Generated on this device');
-  }catch{
-   if(active()){
-    answer.textContent='';answer.hidden=true;
-    onStatus('The local model could not complete this request. Use the checks above or retry in a compatible browser.');
-   }
-  }finally{
-   signal.removeEventListener('abort',stop);
-   if(active()){generation=null;start.disabled=!check.checked;}
-  }
- };
+ select.onchange=show;
+ show();
 }
 
 function skillReview(node,c){
@@ -340,7 +291,7 @@ function skillReview(node,c){
 
 const toolInfo=[
  'Check public pages, documents and incomplete project details.',
- 'Review wording and clarity in published copy. Draft an edit on a compatible device.',
+ 'Check published text for wordiness, repeated words and unclear phrasing.',
  'Preview titles, descriptions and possible improvements for published pages.',
  'Explore aggregate traffic patterns over the last 30 days.',
  'Compare a role description with skills and project evidence.',
@@ -370,7 +321,15 @@ async function runTool(id,node,site,api,signal){
  if(id===29){
   const result=await healthCard(c,articles,signal,text=>{if(active())node.textContent=text;});
   if(active())node.innerHTML=result;
- }else reviewPublicText(node,c,articles,id===31,site,signal);
+ }else reviewPublicText(node,c,articles,id===31);
+}
+
+export function providerStatus(info){
+ const setup='Set GEMINI_API_KEY in Render → Environment and deploy to use Gemini. Keep the key in Render.';
+ if(info.cloudReady!==true||info.provider==='none')return 'No AI service is configured. '+setup;
+ const provider=info.provider==='gemini'?'Gemini':'AI service';
+ const usage=`${quantity(info.used)} of ${quantity(info.limit)} requests used on ${info.day} UTC.`;
+ return `${provider} configured. ${usage}`+(info.provider==='gemini'?'':' '+setup);
 }
 
 export function mountStudio(view,{site,api,changed,go,check,panel,select}){
@@ -388,16 +347,16 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  const limit=(key,label,defaultValue,max)=>`<label>${label}<input type="number" inputmode="numeric" required min="1" step="1" max="${max}" data-field="${key}" value="${esc(site[key]??defaultValue)}"><small>1–${quantity(max)}</small></label>`;
  const advanced=`<details class="panel" data-ai-settings>
  <summary>Advanced controls</summary>
- <p>Choose visitor response options. Local tools and published content remain available without a cloud service.</p>
+ <p>Pixel answers visitor questions using published portfolio information. Private Studio reviews stay separate from the chat.</p>
  <div class="admin-columns">
- <div>${check('On-device generation','guideLocal',site.guideLocal!==false)}
- ${check('Cloud generation with visitor consent','guideCloud',site.guideCloud===true)}
- <p data-quota role="status">Checking the server connection…</p>
+ <div>${check('Automatic AI replies','guideCloud',site.guideCloud===true)}
+ <small>Visitors can ask directly. Switch 28 keeps the portfolio guide available if the AI service is busy.</small>
+ <p data-quota role="status">Checking the configured service…</p>
  ${button('Refresh usage','data-refresh-quota')}</div>
  <div>${select('Answer style','guideStyle',site.guideStyle||'balanced',[['balanced','Balanced'],['concise','Concise'],['technical','Technical']])}
- <div class="field-grid">${limit('guideDaily','Daily cloud requests',100,1000)}
+ <div class="field-grid">${limit('guideDaily','Daily AI requests',100,1000)}
  ${limit('guideRate','Per client per minute',6,20)}</div>
- <small>Limits apply to the cloud service. Your provider may have a lower allowance.</small></div>
+ <small>These limits apply across the portfolio. The provider may have a lower allowance.</small></div>
  </div></details>`;
  view.innerHTML=`<div class="ai-studio">
  <section class="panel ai-master">
@@ -441,7 +400,9 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  }
  function reflect(){
   const selected=names.filter((_,i)=>enabled(i+1)).length;
-  const guide=site.assistantEnabled===false?'The visitor guide is hidden in Features.':'The previous visitor guide remains available when AI is off.';
+  const guide=site.assistantEnabled===false?'The visitor guide is hidden in Features.':
+    !master()||!enabled(1)?'The portfolio guide remains available from the menu.':
+    site.guideCloud===true?'Pixel uses published portfolio information.':'Automatic AI replies are off.';
   get('[data-status]').textContent=`${master()?selected+' of 36 selected.':'AI features are paused. Your selections are kept.'} ${guide}`;
   let i=0;
   guideGroups.forEach(([,items],n)=>{
@@ -465,13 +426,12 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
   try{
    const info=await api('admin/guide-info');
    if(!view.isConnected||serial!==id)return;
-   cloudReady=info.cloudReady===true;
-   quota.textContent=cloudReady?`${quantity(info.used)} of ${quantity(info.limit)} cloud requests used on ${info.day} UTC.`:
-     'Cloud generation is unavailable until the server has a configured provider. No key is stored here.';
+   cloudReady=info.cloudReady===true&&info.provider!=='none';
+   quota.textContent=providerStatus(info);
   }catch{
    if(!view.isConnected||serial!==id)return;
    cloudReady=false;
-   quota.textContent='Cloud status unavailable. Refresh to try again.';
+   quota.textContent='Service status unavailable. Refresh to try again.';
   }finally{
    if(serial===id){cloud.disabled=!cloudReady&&!cloud.checked;refresh.disabled=false;}
   }
