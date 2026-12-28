@@ -33,6 +33,7 @@ export function locale(value,settings={}) {
     if(/\b(?:in hindi|hindi mein)\b/.test(q))return 'hi';
   }
   if(settings.pixelBanglish!==false){
+    if(siteIntroLanguage(phrasing(q,settings),settings)==='bn')return 'bn';
     if(/\b(?:er kaj|ta ki|er uddesho|er uddeshyo|er uddesso|ki jonno|jogajog|jogajug|gobeshona|projectgulo|projectgula|in bangla|in bengali|banglay|bangla te|banglai|bangla e|eita|eta ki|ei (?:site|website|portfolio|project|page)|kothai|kothae|koyta|koita|koto|poralekha|kajta|kisher|kiser|kono|korar|ache|achen|achhe|jonyo|jonno|som[pb]orke|sommondhe|shomporkey|dekhaw|khulo|khule dao|tulona|parthokko|duitar|konta|ki bhabe|kibhbabe|kaj kore|kaj ki|k bolen|ke uni|poren|pore ki|ar ki|ar o|karon|lagbe|cha[i]|eider)\b|\b(?:rejvi|rijvi|rezvi|rizvi|samiur|uni|she|se|tar|eta|eita|project|portfolio|website|site|pixel|lab|cv|kaj) (?:ke|ki|er|ta|te|kothay|kot[h]?ai|kirokom|kemon|somporke|pore|kore)\b/.test(q))return 'bn';
   }
   if (/[\u0980-\u09ff]/u.test(q)||/\b(in bengali|in bangla)\b/.test(q)||settings.pixelBanglish!==false&&/\b(banglay|tumi|apni|tomar|apnar|korte paro|ki ki|koro|korche|koreche|kivabe|kibhabe|somprokke|shomporke|bistarito|bujhiye|bujhao|jante chai|bolo|bolen|dekhao|porashona|porasuna|porasona|kothay|janao|ki kore|ki vabe|ke she|bolben|se ki|tar ki|er ki|ki ache|janate|kivabhe|korbo|koren|korben|kaj kore|kaj ki)\b/.test(q)) return 'bn';
@@ -62,6 +63,29 @@ function phrasing(q,site){
   return words.replace(/^(?:(?:hi|hello|hey|salam|assalamu alaikum|হাই|হ্যালো|হেলো|আসসালামু আলাইকুম|नमस्ते|hai)(?: pixel| পিক্সেল)? |please )(?=.{3,})/u,'');
 }
 
+// Match the whole question. Removing the site noun leaves the same intent in
+// "eita kiser website" and "website ta kiser", but keeps other names intact.
+function siteIntroLanguage(q,site){
+  if(!q||q.length>180)return '';
+  const input=q.replace(/^(?:pixel|পিক্সেল|please|can you tell me|tell me|আচ্ছা|accha|achcha|bhai|vai|ভাই|বাংলায় বলো|বাংলায় বলুন) /,'')
+    .replace(/ (?:please|pls|plz|bolo|bolen|bolben|বলো|বলুন|বলবেন|in english|in bangla|বাংলায়|ইংরেজিতে|bhai|vai|ভাই)$/,'');
+  const marked=input.replace(/(^| )(?:website|site|portfolio|ওয়েবসাইট|সাইট|পোর্টফোলিও)(?:ta|ti|tar|tir|te|er|টার|টির|টা|টি|তে|ে|ের|র)?(?= |$)/u,'$1@');
+  if(!marked.includes('@')){
+    return site.pixelBanglish!==false&&/^e(?:i|y)?khane (?:ami )?ki (?:ki )?(?:pabo|ase|ache|dekhte pari|jante pari|korte pari)$/.test(input)?'bn':'';
+  }
+  if(/^(?:what (?:kind of |type of |sort of )?@ is (?:this|it)|whose @ is (?:this|it)|what is (?:this |the )?@(?: (?:for|about))?)$/.test(marked)||
+     /^who (?:owns (?:this |the )?@|(?:runs|is behind) (?:this |the )?@|is (?:the )?owner of (?:this |the )?@|does (?:this |the )?@ belong to|is (?:this |the )?@ about)$/.test(marked))return 'en';
+  const core=marked.replace(/@(?: (?:ta|ti|tar|tir|te|er|e|টা|টি|টার|টির|তে|এর))?(?= |$)/,' ')
+    .trim().split(/ +/).filter(w=>!/^(?:ei|ey|ai|eta|eita|aita|eti|eiti|এই|এ|এটা|এটি|এইটা|this)$/.test(w)).join(' ');
+  if(/^(?:ক[িী](?:সের)?|কার|কার জন্য|কাজ ক[িী]|ক[িী] কাজ|মালিক কে|কে মালিক|উদ্দেশ্য ক[িী]|ক[িী] নিয়ে|(?:ক[িী]|কোন) (?:ধর[নণ]ের|রকম|টাইপের))$/u.test(core)||
+     /^(?:কেন|ক[িী](?:সের)? জন্য)(?: (?:তৈরি|বানানো)(?: হয়েছে)?)?$/u.test(core))return 'bn';
+  if(site.pixelBanglish===false)return '';
+  if(/^(?:ki ?sh? ?er|ki|kon|ki ki|ki kaj|kaj ki|ka+r|ka+r jonno|owner ke|malik ke|ke owner|ki niye|ki nie|(?:er )?udde(?:sh|ss|s)y?o ki)$/.test(core)||
+     /^(?:(?:ki|kon) (?:dhoroner|dhorner|dhoron er|doroner|type(?: er)?|rokom)|kirom|(?:ki ki |ki )(?:ache|ase|pabo))$/.test(core)||
+     /^(?:keno|kano|ki(?:sh?er)? (?:jonno|jonyo|jonne))(?: (?:banano|toiri(?: kora)?|tori|banaise)(?: hoise| hoyeche)?)?$/.test(core))return 'bn';
+  return '';
+}
+
 function siteOverview(q){
   if(/^(?:এই |এ )?(?:ওয়েবসাইটে|সাইটে|পোর্টফোলিওতে|এখানে)(?: আমি)? ক[িী](?: ক[িী])? (?:পাবো?|করবো?|দেখবো?|জানবো?|শিখবো?|দেখা যায়|দেখতে পারি)$/.test(q))return true;
   if(/(?:ক[িী] (?:ক[িী] )?(?:আছে|করতে পারি|দেখতে পাব|জানতে পার[িব]|করা যায়)|উদ্দেশ্য ক[িী]).{0,30}(?:সাইট|পোর্টফোলিও|website|portfolio)/.test(q))return true;
@@ -69,8 +93,8 @@ function siteOverview(q){
   if(/\b(?:what (?:is|s|does) (?:(?:this|the|your|his|rejvi s) )?(?:site|portfolio|website)(?: (?:(?:used|made|built|created|designed) )?(?:for|about|offer|include|do|show|showcase|contain|provide|feature|mean|all about))?$|(?:purpose|point|goal|function|idea|aim|use|features?|tools?|sections?|overview) (?:of|behind|on|in|for) (?:this |the |your |his )?(?:site|website|portfolio)|why (?:was|is|did|has) .{0,45}(?:website|site|portfolio)(?: (?:built|made|created|designed|here|exist))?$|(?:features?|tools?|sections?) (?:are )?(?:available )?(?:here|on|in)|show me around|what (?:can i|do i) (?:see|find|learn|do|explore) (?:here|on this (?:site|website|portfolio)))\b/.test(q))return true;
   if(/\b(?:laman|situs|tujuan (?:portal|portfolio|web)|untuk apa|apa itu portfolio)\b/.test(q)&&/\b(?:web|laman|portfolio)\b/.test(q))return true;
   if(/(?:साइट|वेबसाइट|पोर्टफोलियो).{0,30}(?:क्यों|किस|उद्देश्य|क्या|बारे|काम)/.test(q))return true;
-  if(/\b(?:website|site|portfolio)(?:ta|ti|er)?\b.{0,25}\b(?:kiser|kisher|kano|keno|kaj ki|ki kaj|ki ki|ki jonno|ki jonyo|ki ache|ki ase|ki eta|ki$|ache|purpose|jonno|shomporke|somporke|somprokke)\b/.test(q))return true;
-  return /(?:সাইট|পোর্টফোলিও|ওয়েবপেজ|website|site|portfolio|এখানে).{0,42}(?:আছে|ফিচার|সুবিধা|সব তথ্য|সবকিছু|কী কী|কি কি|উদ্দেশ্য|জন্য|কাজ ক[িী]|ক[িী] কাজ|ক[িী]সের|কেন|সম্পর্কে|পরিচিতি|ব্যবহার ক[িী]|ক[িী]$)|(?:কেন|ক[িী]সের|ক[িী] জন্য).{0,22}(?:সাইট|পোর্টফোলিও)/u.test(q);
+  if(/\b(?:website|site|portfolio)(?:ta|ti|er)?\b.{0,25}\b(?:ki ki|ki ache|ki ase|ache|purpose|shomporke|somporke|somprokke)\b/.test(q))return true;
+  return /(?:সাইট|পোর্টফোলিও|ওয়েবপেজ|website|site|portfolio|এখানে).{0,42}(?:আছে|ফিচার|সুবিধা|সব তথ্য|সবকিছু|কী কী|কি কি|উদ্দেশ্য|জন্য|কাজ ক[িী]|ক[িী] কাজ|কেন|সম্পর্কে|পরিচিতি|ব্যবহার ক[িী]|ক[িী]$)|(?:কেন|ক[িী] জন্য).{0,22}(?:সাইট|পোর্টফোলিও)/u.test(q);
 }
 
 // The same scope applies before local lookup and on the server. Only the
@@ -301,6 +325,9 @@ const projectFollowUp=/\b(?:host|sender|recipient|receiver|relay|duplicates?|ttl
 export function pageSubjectFor(question,content,articles,pathname){
   if(!pathname||restrictedQuestion(question)||content?.site?.maintenance)return;
   const q=norm(question);
+  // An explicit question about the site takes priority over "eita" on a demo.
+  const settings=content?.site||{};
+  if(siteIntroLanguage(phrasing(q,settings),settings))return;
   const lab=/^\/#lab(?:-(benchmark|mesh|api|transfer))?$/.exec(pathname);
   if(lab&&content.site?.pixelLab!==false&&labReference(q)&&labEnabled(content,lab[1]||'mesh'))
     return {kind:'lab',id:lab[1]||'mesh'};
@@ -467,7 +494,8 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
     'আপনার প্রশ্নের সঙ্গে সাইটে প্রকাশিত তথ্য মিলিয়ে সহজ ভাষায় উত্তর দিই। কোনো প্রজেক্টের নাম বলার পর জিজ্ঞেস করতে পারেন, “এটা কীভাবে কাজ করে?” মূল তথ্য প্রজেক্টের পেজে পাবেন।',
     'Saya menerangkan maklumat yang diterbitkan di portfolio ini.','मैं यहाँ प्रकाशित जानकारी से उत्तर देता हूँ।'),[],more,null,'',true);
   const buildSite=/(?:ওয়েবসাইট|পোর্টফোলিও|এই সাইট|this (?:website|site|portfolio)|ei (?:website|site|portfolio)).{0,42}(?:তৈরি|বানানো|কী দিয়ে|প্রযুক্তি|কীভাবে কাজ|কিভাবে কাজ|built with|made with|stack|banano|toiri)|\bhow (?:is|was|does) (?:this|the) (?:site|portfolio|website) (?:work|built|made|created|developed)\b/.test(q);
-  if(buildSite&&prose&&site.pixelTour!==false&&!/(?:কেন|কার জন্য|উদ্দেশ্য|কিসের)/.test(q)){
+  const siteIntro=site.pixelTour!==false&&siteIntroLanguage(q,site);
+  if(buildSite&&!siteIntro&&prose&&site.pixelTour!==false&&!/(?:কেন|কার জন্য|উদ্দেশ্য|কিসের)/.test(q)){
     const item=projects.find(x=>['portfolio','personal-portfolio'].includes(x.id));
     if(!enabled(6)||!book)return blocked();
     if(!item)return miss();
@@ -488,13 +516,29 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
       rows(t('Here is what the portfolio documents about his studies.','তাঁর পড়াশোনা নিয়ে প্রকাশিত তথ্যগুলো বলছি।','Ini rekod akademik yang diterbitkan.','उनकी पढ़ाई की प्रकाशित जानकारी यह है।'),facts),[degreeLink,honorsLink],more,null,'',false,{kind:'education',id:''}));
   }
   const visitorOverview=site.pixelTour!==false&&siteOverview(q)||/\b(?:what (?:is|does) this (?:site|portfolio|website) (?:about|offer|include|do)|(?:features?|tools?|sections?) (?:are )?(?:available )?(?:here|on|in)|(?:explain|describe|overview of|show me around) (?:this|the) (?:site|portfolio|website)|(?:ei|eikhane) (?:website|site|portfolio).{0,35}(?:ki ki|ache))\b|(?:সাইট|ওয়েবসাইট|পোর্টফোলিও|এখানে).{0,42}(?:আছে|ফিচার|সুবিধা|সব তথ্য|সবকিছু|কী কী|কি কি)/.test(q);
-  if(visitorOverview&&!pageFocus&&!/(?:করা|দেখা|জানা) (?:যায়|যাবে)/.test(q)&&!named(q,projects).some(x=>x.id!=='portfolio')&&!topic('education')&&!topic('research')&&!topic('articles')&&(!topic('projects')||/\b(?:why|what).{0,60}\bbuilt\b/.test(q))){
+  if((siteIntro||visitorOverview)&&!pageFocus&&!/(?:করা|দেখা|জানা) (?:যায়|যাবে)/.test(q)&&!named(q,projects).some(x=>x.id!=='portfolio')&&!topic('education')&&!topic('research')&&!topic('articles')&&(!topic('projects')||/\b(?:why|what).{0,60}\bbuilt\b/.test(q))){
     if(!book)return blocked();
     const lab=enabled(23)&&enabled(7)&&work&&route('home')==='/'&&site.demosEnabled!==false&&c.sections?.some(x=>x.id==='projects'&&x.visible);
     if(site.pixelTour!==false){
       const list=[];
-      if(enabled(6)&&workLink&&projects.length){
-        const count=projects.length,examples=projects.slice(0,2).map(x=>x.title).join(t(' and ',' ও ',' dan ',' और '));
+      const name=ownerText(p.name,lang);
+      const identity=t(`This is ${name}’s portfolio.`,
+        `এটি ${name}-র ব্যক্তিগত পোর্টফোলিও।`.replace('রিজভী-র','রিজভীর'));
+      const showExamples=enabled(6)&&workLink&&projects.length>0;
+      const examples=showExamples?projects.slice(0,2).map(x=>x.title).join(t(' and ',' ও ',' dan ',' और ')):'';
+      if(siteIntro&&!detailRequest&&(lang==='bn'||lang==='en')){
+        const educationLink=enabled(15)&&degrees.length&&degreeLink;
+        const researchLink=enabled(14)&&studies.length&&research;
+        const background=[educationLink&&t('education','পড়াশোনা'),researchLink&&t('research','গবেষণা')].filter(Boolean).join(t(' and ',' ও '));
+        const summary=[identity,
+          examples&&t(`You can see how ${examples} work`+(projects.length===1?'s.':'.'),`এখানে ${examples} কীভাবে কাজ করে তা দেখতে পারেন।`),
+          background&&t(`You can ${examples?'also ':''}read about his ${background}.`,`তাঁর ${background} সম্পর্কেও জানতে পারবেন।`)
+        ].filter(Boolean).join(' ');
+        return instant(data(t('About this site','এই সাইট সম্পর্কে'),summary,
+          [about,showExamples&&workLink,educationLink,researchLink],more,null,'',false,{kind:'overview',id:''}));
+      }
+      if(showExamples){
+        const count=projects.length;
         list.push(t(`Explore ${count} projects, including ${examples}, to see how they work and what was tested.`,
           `এখানে ${count}টি প্রজেক্ট আছে। ${examples} কীভাবে কাজ করে, তা প্রজেক্টের পাতায় দেখতে পারেন।`,
           `Terokai ${count} projek, termasuk ${examples}, untuk melihat cara setiap projek berfungsi.`,
@@ -504,9 +548,8 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
       const paths=[enabled(15)&&degrees.length&&degreeLink,enabled(14)&&studies.length&&research,enabled(24)&&journal.length&&journalLink,enabled(17)&&resume&&source('CV',resume),contact].filter(Boolean);
       const starts=paths.map(x=>x.title).join(', ');
       if(starts)list.push(t(`Other sections you can explore — ${starts}.`,`আরও দেখতে পারেন — ${starts}।`,`Bahagian lain — ${starts}.`,`अन्य अनुभाग — ${starts}।`));
-      const name=ownerText(p.name,lang);
-      const intro=t(`This is ${name}’s portfolio. You can see what the developer builds and how those ideas work in practice.`,
-        `এটি ${name}-র ব্যক্তিগত পোর্টফোলিও। এখানে তাঁর কাজের উদাহরণ দেখে তিনি কীভাবে সমস্যা সমাধান করেন তা জানতে পারবেন।`.replace('রিজভী-র','রিজভীর'),
+      const intro=t(`${identity} You can see what the developer builds and how those ideas work in practice.`,
+        `${identity} এখানে তাঁর কাজের উদাহরণ দেখে তিনি কীভাবে সমস্যা সমাধান করেন তা জানতে পারবেন।`,
         `Ini portfolio ${name}. Di sini anda boleh mengenali hasil kerjanya dan cara beliau menyelesaikan masalah.`,
         `यह ${name} का व्यक्तिगत पोर्टफोलियो है। इसमें आप उनके काम के उदाहरण और समस्याएँ हल करने का तरीका देख सकते हैं।`);
       return instant(data(t('Explore the portfolio','পোর্টফোলিওতে যা আছে','Terokai portfolio','पोर्टफोलियो का परिचय'),rows(intro,list),
