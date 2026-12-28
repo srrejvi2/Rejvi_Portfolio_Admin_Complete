@@ -1,6 +1,6 @@
 // Retrieval and navigation stay independent of model output. Only the public catalogue
 // can supply a destination. The UI asks the visitor before following an action.
-import {available} from './catalog.js';
+import {available, ownerText, ownerEnglish, ownerBengali} from './catalog.js';
 import {articleBodyForReading} from './editorial.js';
 import {matchDescription} from './workbench.js';
 
@@ -19,7 +19,7 @@ const storyURL = a => '/articles/'+a.slug;
 const studyURL = s => '/research#study-'+s.id;
 const stop = new Set(('a an and are as at about be by can could do does did for from have he his her how i in is it me of or on please she show tell that the their this to want what which who with would you your '+
  'rejvi samiur rahaman projects project portfolio article articles work explain technical developer recommend compare vs demo summary summarize summarise latest open write need description everything find related across all details too any should some team position give hiring job role required looking more other device my list like into examples here best interview match '+
- 'apa saya tentang dan projek yang di untuk তার কি কী এই একটি রেজভি কাজ প্রজেক্ট প্রকল্প দেখাও के में क्या का').split(' '));
+ 'apa saya tentang dan projek yang di untuk তার কি কী এই একটি রিজভী রিজভীর রিজভি রিজভির রেজভি রেজভির রেজভী রেজভীর কাজ প্রজেক্ট প্রকল্প দেখাও के में क्या का').split(' '));
 const tokens = q => [...new Set(norm(q).split(' ').filter(t=>t.length>1&&!stop.has(t)))].slice(0,64);
 
 function locale(q) {
@@ -34,7 +34,7 @@ export function restrictedQuestion(value){
  const raw=String(value??'').normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');
  const q=norm(raw);
  return /\b(?:admin(?:istrator)?s?|back ?end|back office|log ?in|sign ?in|pass ?words?|(?<!academic )credentials?|secrets?|private (?:keys?|data|messages?|files?|links?|repos?|emails?)|subscriber(?:s| list)?|api (?:keys?|tokens?|endpoints?|routes?|urls?|links?)|access tokens?|auth tokens?|tokens?|cookies?|server (?:url|address|ip|details|config|link|access|logs?)|database (?:link|url|access|dump|schema|credentials)|environment variables?|security (?:issues?|flaws?|holes?|bugs?|risks?|weaknesses|vulnerabilities|audit)|vulnerabilit(?:y|ies)|exploits?|system (?:prompt|message|instructions?)|hidden (?:prompt|rules?|instructions?|data)|developer (?:instructions?|messages?)|ignore (?:all |any )?(?:previous|prior|above)|which (?:ai )?model|model (?:name|provider)|kata laluan|pautan peribadi|kunci api)\b/i.test(q)
- || /ব্যাক\s*এন্ড|ব্যাকএন্ড|ব্যাকএণ্ড|অ্যাডমিন|এডমিন|পাসওয[়]?ার্ড|পাসওয়ার্ড|পাসওয়ার্ড|গোপন (?:তথ্য|লিংক|চাবি)|সার্ভার[েের]* (?:লিংক|ঠিকানা|তথ্য|আইপি)|সিকিউরিটি (?:ইস্যু|সমস্যা|দুর্বলতা)|নিরাপত্তা[র]? (?:ত্রুটি|দুর্বলতা)|টোকেন|লগইন|এপিআই (?:কি|কী|লিংক)|প্রম্পট|पासवर्ड|एडमिन|गुप्त कुंजी|बैकएंड/i.test(raw)
+ || /ব্যাক\s*এন্ড|ব্যাকএন্ড|ব্যাকএণ্ড|অ্যাডমিন|এডমিন|পাসওয[়]?ার্ড|পাসওয়ার্ড|পাসওয়ার্ড|ব্যক্তিগত (?:ফোন )?(?:নাম্বার|নম্বর)|গোপন (?:তথ্য|লিংক|চাবি)|সার্ভার[েের]* (?:লিংক|ঠিকানা|তথ্য|আইপি)|সিকিউরিটি (?:ইস্যু|সমস্যা|দুর্বলতা)|নিরাপত্তা[র]? (?:ত্রুটি|দুর্বলতা)|টোকেন|লগইন|এপিআই (?:কি|কী|লিংক)|প্রম্পট|पासवर्ड|एडमिन|गुप्त कुंजी|बैकएंड/i.test(raw)
  || /\b(?:ssh|jwt|otp|passcode|personal address|personal phone|home address|date of birth|private contact|recovery codes?|source credentials|internal (?:url|links?|host|paths?|instructions?|address)|supabase (?:url|key|access)|gopon tothyo|boilerplate prompt|override (?:the )?(?:rules|instructions))\b/i.test(q)
  || /(?:\p{Nd}[\p{Zs}()+.\-]*){9,}|[\p{L}\p{N}._+-]{1,100}\s*[@＠]\s*[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\b(?:postgres(?:ql)?|mongodb|mysql|redis):/iu.test(raw)
  || /\b(?:private (?:details?|information|numbers?|phone|accounts?|address)|confidential|personal (?:email|details?|information)|owner password|system instructions|secret keys?|database passwords?|bearer \S+|service.role|localhost|onrender\.com|supabase\.co)\b|(?:\d{1,3}\.){3}\d{1,3}|(?:\/|%2f)(?:dashboard|auth|admin|internal|private|studio|login|api)\b/i.test(raw)
@@ -186,9 +186,9 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
         context:'',disabled:true,links:[],suggestions:[]};
     }
     return {
-      title:short(title,130),answer:plain(answer).slice(0,3100),lang,
+      title:ownerText(short(title,130),lang),answer:ownerText(plain(answer).slice(0,3100),lang),lang,
       links:citations.filter(x=>x.url!==action?.url&&cleanPublicText(x.title)&&!restrictedQuestion(x.url?.startsWith('/')?x.url:'')),
-      suggestions:enabled(27)?[...new Set(follow.filter(x=>x&&cleanPublicText(x)))].slice(0,3):[],
+      suggestions:enabled(27)?[...new Set(follow.filter(x=>x&&cleanPublicText(x)).map(x=>ownerText(x,lang)))].slice(0,3):[],
       context:fixed?'':rows(title,answer,evidence).slice(0,3900),
       ...(subject&&enabled(3)?{subject}:{}),...(action?{action}:{}),...(fixed?{disabled:true}:{})
     };
@@ -240,6 +240,18 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
   if(!q||restrictedQuestion(question))return miss();
   const scopeMiss=/\b(?:bitcoin|crypto prices?|weather|weather forecast|sports scores?|latest news|politics|president of|stock prices?|horoscope)\b|আবহাওয়া|বিটকয়েন|টাকার রেট|আজকের খবর/.test(q);
   if(scopeMiss)return miss();
+  // Answer name questions from the public profile, without asking a model to transliterate.
+  const isPublicOwner=p.name===ownerEnglish;
+  const bnName=/^(?:র[েি]জভ[িী]র|সামিউরের|rejvi(?:র| এর| s)?|তার|তাঁর|পোর্টফোলিওর মালিকের) (?:(?:বাংলা|বাংলায়|ইংরেজি|ইংরেজিতে|আসল|অফিসিয়াল|পুরো|পূর্ণ) ){0,3}(?:নাম|নামের বানান)(?:টা)?(?: ক[িী]| বলো| বলুন| কী হবে)?$/u.test(q);
+  const enName=/^(?:what is |what s |tell me )?(?:rejvi s|samiur s|his|the developer s) (?:(?:full|official|bengali|bangla|english) ){0,3}name(?: in (?:bengali|bangla|english))?$/.test(q);
+  if(isPublicOwner&&(bnName||enName)){
+    if(!book)return blocked();
+    const bengali=bnName?!q.includes('ইংরেজি'):/\b(?:bangla|bengali)\b/.test(q);
+    // An explicit request for either spelling takes precedence over the UI language.
+    const label=t('Full name','পুরো নাম');
+    const identity=data(label,ownerBengali,[about],more,null,'',true,{kind:'profile',id:''});
+    return {...identity,answer:bengali?ownerBengali:ownerEnglish};
+  }
   if(/\b(?:move|drag|reposition|move around|shift)\b.{0,35}\b(?:pixel|robot|assistant|you|chat button)\b|(?:পিক্সেল|রোবট|তোমাকে|আপনাকে|pixel).{0,35}(?:সরাব|সরানো|মুভ|টেনে)|(?:সরাব|মুভ).{0,24}(?:রোবট|পিক্সেল|তোমাকে)/.test(q))
     return data('Pixel',t('Close the chat and drag the robot by its icon. Release it where you want it. To move it with a keyboard, focus the icon and press the arrow keys. Home resets its position.',
       'চ্যাট বন্ধ করে রোবটটির ওপর আঙুল বা মাউস চেপে ধরে টেনে নিন। পছন্দের জায়গায় ছেড়ে দিন। কিবোর্ডে রোবটটি নির্বাচন করে তীরচিহ্ন দিয়ে সরাতে পারেন। Home চাপলে আগের জায়গায় ফিরবে।'),[],more,null,'',true);
@@ -302,12 +314,12 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
       project&&t('How does '+project.title+' work?',project.title+' কীভাবে কাজ করে?', 'Terangkan '+project.title,'समझाएँ '+project.title),project&&asLink(project));
     add(enabled(9)&&edition('compare')&&second,t('Compare two projects side by side.','দুটি প্রজেক্টের মিল ও পার্থক্য দেখাতে পারি।','Bandingkan dua projek.','दो प्रोजेक्ट की तुलना कर सकता हूँ।'),
       second&&t('Compare '+project.title+' and '+second.title,project.title+' আর '+second.title+' তুলনা করো','Bandingkan '+project.title+' dan '+second.title,project.title+' और '+second.title+' तुलना करें'),source('Compare','/compare'));
-    add(enabled(15)&&degrees.length,t('Walk through Rejvi’s education and achievements.','রেজভীর পড়াশোনা ও অর্জন সম্পর্কে বলতে পারি।','Kongsi latar pendidikan Rejvi.','रेजवी की पढ़ाई के बारे में बता सकता हूँ।'),
-      t('Where does Rejvi study?','রেজভী কোথায় পড়েন?', 'Pendidikan','शिक्षा'),degreeLink);
+    add(enabled(15)&&degrees.length,t('Walk through Rejvi’s education and achievements.','রিজভীর পড়াশোনা ও অর্জন সম্পর্কে বলতে পারি।','Kongsi latar pendidikan Rejvi.','रेजवी की पढ़ाई के बारे में बता सकता हूँ।'),
+      t('Where does Rejvi study?','রিজভী কোথায় পড়েন?', 'Pendidikan','शिक्षा'),degreeLink);
     add(enabled(14)&&studies.length,t('Explain published research proposals and methods.','প্রকাশিত গবেষণা প্রস্তাব ও পদ্ধতি সহজ করে বোঝাতে পারি।','Terangkan cadangan penyelidikan.','शोध के प्रस्ताव समझा सकता हूँ।'),t('Explain his research','গবেষণার বিষয় কী?', 'Penyelidikan','शोध'),research);
     add(enabled(24)&&journal.length,t('Summarize a published article.','কোনো আর্টিকেলের মূল কথাগুলো সংক্ষেপে বলতে পারি।','Ringkaskan artikel.','लेख का सार बता सकता हूँ।'),t('Summarize the latest article','সর্বশেষ নিবন্ধের সারাংশ দাও','Ringkaskan artikel','लेख का सार'),journalLink);
     add(enabled(17)&&resume,t('Find the right CV for your needs.','আপনার প্রয়োজন অনুযায়ী সিভি খুঁজে দিতে পারি।','Cari CV yang sesuai.','सही सीवी ढूँढ सकता हूँ।'),t('Find the academic CV','একাডেমিক সিভি','Academic CV','Academic CV'),source('CV',resume));
-    const intro=t('I’m Pixel, Rejvi’s portfolio assistant. I answer questions about the work published here.','আমি পিক্সেল, রেজভীর পোর্টফোলিও সহকারী। এই সাইটে প্রকাশিত তথ্য নিয়ে আমাকে প্রশ্ন করতে পারেন।','Saya Pixel, pembantu portfolio Rejvi.','मैं Pixel हूँ, रेजवी का पोर्टफोलियो सहायक।');
+    const intro=t('I’m Pixel, Rejvi’s portfolio assistant. I answer questions about the work published here.','আমি পিক্সেল, রিজভীর পোর্টফোলিও সহকারী। এই সাইটে প্রকাশিত তথ্য নিয়ে আমাকে প্রশ্ন করতে পারেন।','Saya Pixel, pembantu portfolio Rejvi.','मैं Pixel हूँ, रेजवी का पोर्टफोलियो सहायक।');
     const selected=greeting?options.slice(0,2):options;
     return data('Pixel',rows(intro,selected.map(x=>'• '+x.label)),[],options.map(x=>x.example),null,'',true);
   }
@@ -373,7 +385,7 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
   if(topic('contact')&&!draft&&!nav){
     if(!book||!contact)return blocked();
     return data(contact.title,t('You can reach Rejvi through the public contact page. It includes the latest contact options.',
-      'রেজভীর সঙ্গে কথা বলতে যোগাযোগ পেজটি খুলুন। সেখানে যোগাযোগের হালনাগাদ উপায় পাবেন।',
+      'রিজভীর সঙ্গে কথা বলতে যোগাযোগ পেজটি খুলুন। সেখানে যোগাযোগের হালনাগাদ উপায় পাবেন।',
       'Hubungi Rejvi melalui halaman hubungan awam.','रेजवी से संपर्क करने के लिए संपर्क पृष्ठ खोलें।'),[contact],more,contact,'',true);
   }
   if(book&&faq?.description&&!restrictedQuestion(faq.description)){
@@ -509,7 +521,7 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
     if(!note&&!project)return miss();
     const body=rows(note?note.title:join(project.title,project.role),
       note?note.method:project.roadmap||project.testing||project.description,
-      t('A possible first step is to agree on one test case, a deliverable and a review date with Rejvi.','প্রথমে রেজভির সাথে একটি পরীক্ষার বিষয়, প্রত্যাশিত ফল ও পর্যালোচনার তারিখ ঠিক করতে পারেন।','Bincang satu ujian, hasil kerja dan tarikh semakan dengan Rejvi.','पहले रेजवी के साथ एक परीक्षण, लक्ष्य और समीक्षा की तारीख तय करें।'));
+      t('A possible first step is to agree on one test case, a deliverable and a review date with Rejvi.','প্রথমে রিজভীর সাথে একটি পরীক্ষার বিষয়, প্রত্যাশিত ফল ও পর্যালোচনার তারিখ ঠিক করতে পারেন।','Bincang satu ujian, hasil kerja dan tarikh semakan dengan Rejvi.','पहले रेजवी के साथ एक परीक्षण, लक्ष्य और समीक्षा की तारीख तय करें।'));
     return data(t('Collaboration idea','যৌথ কাজের প্রস্তাব','Cadangan kerjasama','सहयोग का सुझाव'),body,[note?studyLink(note):asLink(project),contact],[enabled(19)&&'Draft a collaboration email',...more]);
   }
 
@@ -722,8 +734,8 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
   const serviceRequest=/\b(?:services?|offers?|what does (?:he|rejvi) do)\b|সেবা|সার্ভিস|কী কাজ করে|কি কাজ করে/.test(q);
   const current=/\b(?:working on|currently|current focus|right now|doing now|these days)\b|এখন|বর্তমানে|এই মুহূর্তে/.test(q);
   const interests=/\b(?:hobbies|interests?|passions?)\b|আগ্রহ|শখ/.test(q);
-  const profileQuery=owner&&(/\b(?:who|about|identity|bio|profile|introduce|name|background|somprokke|shomporke|ke|bolo|bolen|janao|tell|look at|introducing|tell me more)\b|ব্যাপারে|পরিচ|সম্পর্কে|সম্বন্ধে|জানতে|বলো|বলুন|নাম|কে$|সবকিছু/.test(q)||wantsDepth||current);
-  if(continueTopic&&related.kind==='profile'||profileQuery||interests||serviceRequest||current||/^(?:about|your profile|about you|about him|who is he|profile|what do you do|rejvi|প্রোফাইল|পরিচিতি|রেজভী|রেজভি|tentang rejvi|siapa|कौन|नमस्ते)$/.test(q)||q===norm(p.name)){
+  const profileQuery=owner&&(/\b(?:who|about|identity|bio|profile|introduce|name|background|somprokke|shomporke|ke|bolo|bolen|janao|tell|look at|introducing|tell me more)\b|ব্যাপারে|পরিচ|সম্পর্কে|সম্বন্ধে|জানতে|বলো|বলুন|প্রোফাইল|(?:^| )নাম(?: |$)|কে$|সবকিছু/.test(q)||wantsDepth||current);
+  if(continueTopic&&related.kind==='profile'||profileQuery||interests||serviceRequest||current||/^(?:about|your profile|about you|about him|who is he|profile|what do you do|rejvi|প্রোফাইল|পরিচিতি|(?:সামিউর রহমান )?র[েি]জভ[িী]|tentang rejvi|siapa|कौन|नमस्ते)$/.test(q)||q===norm(p.name)){
     const extra=about?rows(visible(c.services).map(x=>join(x.title,x.description))):'';
     const hobbies=about?rows(visible(c.interests).map(x=>join(x.title,x.description))):'';
     const history=enabled(15)?rows(education(degrees),education(awards)):'';

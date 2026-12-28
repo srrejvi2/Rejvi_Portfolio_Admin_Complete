@@ -292,7 +292,7 @@ function mountGallery(el,signal) {
   signal.addEventListener('abort',()=>dialog.close(),{once:true});
 }
 
-export function mountAcademic(root,c,cleanup) {
+export function mountAcademic(root,c,cleanup,onResumeRender) {
   const el=root.matches?.('[data-ac-page]') ? root : root.querySelector('[data-ac-page]');
   if (!el) return;
   const controller = new AbortController(), {signal}=controller;
@@ -337,6 +337,7 @@ export function mountAcademic(root,c,cleanup) {
     if(!doc || !Object.hasOwn(cvModes,mode)) return;
     const keepOpen=doc.querySelector('.ac-formats')?.open;
     doc.innerHTML=cvBody(c,mode);
+    onResumeRender?.(doc);
     if(keepOpen) {
       doc.querySelector('.ac-formats').open=true;
       doc.querySelector('[data-mode][aria-pressed="true"]').focus({preventScroll:true});

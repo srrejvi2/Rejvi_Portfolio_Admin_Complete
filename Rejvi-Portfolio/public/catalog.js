@@ -65,3 +65,25 @@ Already on the Join list? Sign up separately on Feedrabbit to receive these upda
   }
   return c;
 }
+
+// These are the two spellings used by the owner, not an automatic transliteration.
+// Match names in prose only. Leave links, account names and file names intact.
+export const ownerEnglish='Samiur Rahaman Rejvi';
+export const ownerBengali='সামিউর রহমান রিজভী';
+const ownerWords=/(?<![\p{L}\p{M}\p{N}_@./-])(?:(Samiur\s+Rahaman\s+Rejvi|সাম[িী](?:উ|য়ু|য়ু)র\s+রা?হা?মান\s+র[েি]জভ[িী])|(?:Rejvi|র[েি]জভ[িী]))([’']s|(?:র|কে|দের)?[ওই]?)(?![\p{L}\p{M}\p{N}_@/-]|\.[\p{L}\p{N}])/giu;
+export function ownerText(text,lang){
+  if(lang!=='bn'||typeof text!=='string')return text;
+  return text.replace(ownerWords,(_,full,suffix)=>
+    (full?ownerBengali:'রিজভী')+(/[’']s/i.test(suffix)?'র':suffix||''));
+}
+
+// These labels also work when a translation request is offline or delayed.
+export function ownerLabel(text,lang){
+  if(lang!=='bn')return;
+  const value=text.trim();
+  if(value===ownerEnglish||value==='Rejvi'||/^©\s*\d{4}\s+Samiur Rahaman Rejvi$/.test(value))
+    return ownerText(text,lang);
+  if(value==='Who is '+ownerEnglish+'?')return text.replace(value,ownerBengali+' কে?');
+  if(value==='Thanks for your patience — '+ownerEnglish)
+    return text.replace(value,'ধৈর্য ধরার জন্য ধন্যবাদ — '+ownerBengali);
+}
