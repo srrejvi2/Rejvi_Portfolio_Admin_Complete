@@ -12,9 +12,8 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@mlc-ai/web-llm": "0.2.89",
     "@supabase/supabase-js": "2.120.1",
-    "@wllama/wllama": "4.1.0",
-    "@wllama/wllama-compat": "4.1.0"
+    "@ip-location-db/geo-whois-asn-country-mmdb": "2.3.2026061719",
+    "mmdb-lib": "3.0.5"
   }
 }

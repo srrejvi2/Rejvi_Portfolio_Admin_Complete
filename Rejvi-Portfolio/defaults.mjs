@@ -7,11 +7,9 @@ export const toolDefaults={
  benchmarkEnabled:true,jobMatcherEnabled:true,experimentEnabled:true,
  circuitEnabled:true,decisionsEnabled:true
 };
-// Use the server model on deployments opted into Workers Free. Existing Studio
-// selections still take precedence, and the public API checks provider readiness.
-const cloudByDefault=process.env.CLOUDFLARE_WORKERS_FREE==='true';
+// Default to the server assistant when configured. Saved owner choices still win.
 export const guideFlags={
- guideMaster:true,guideLocal:!cloudByDefault,guideCloud:cloudByDefault,
+ guideMaster:true,guideLocal:false,guideCloud:Boolean(process.env.GEMINI_API_KEY?.trim()),
  ...Object.fromEntries(Array.from({length:36},(_,i)=>['guide'+String(i+1).padStart(2,'0'),true]))
 };
 export const guideDefaults={...guideFlags,guideDaily:100,guideRate:6,guideStyle:'balanced'};
