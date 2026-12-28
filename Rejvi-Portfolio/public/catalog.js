@@ -18,6 +18,11 @@ export function forReaders(c){
   if(!c.site.researchEnabled)c.manuscripts=c.research=[];
   if(!c.site.softwareEnabled)c.software=[];
   if(!c.site.assistantEnabled)c.assistant=[];
+  // Optional notes remain editable in Studio, including when a tool is paused.
+  for(const p of c.projects){
+    if(!c.site.advancedToolsEnabled||!c.site.evolutionEnabled)delete p.evolution;
+    if(!c.site.advancedToolsEnabled||!c.site.decisionsEnabled)delete p.decisions;
+  }
   c.events=c.events.filter(x=>x.enabled);
   c.awards=c.awards.filter(x=>!(x.title==='New award'&&!x.detail&&!x.url&&!x.period&&!x.institution));
   return c;

@@ -47,6 +47,7 @@ function directory(content, articles) {
   for (const [id, title] of Object.entries(editions)) {
     if (available(content, id)) routes.set(id, add(id, title, '/' + id, 'Page'));
   }
+  const tool = key => content.site.advancedToolsEnabled === true && content.site[key + 'Enabled'] === true;
   if (routes.has('work') && content.site.demosEnabled !== false && content.sections?.some(s=>s.visible&&s.id==='projects')) {
     for (const [key, name, keywords] of [
       ['mesh','Mesh routing','bluetooth network offline connections hop limit'],
@@ -54,9 +55,21 @@ function directory(content, articles) {
       ['sort','Sorting','algorithm insertion selection'],
       ['pen','Fourier pen','drawing animation sketch waves art']
     ]) add('lab-'+key, name, '/#lab-'+key, 'Engineering lab', keywords);
+    if (tool('apiPlayground')) add('lab-api', 'API playground', '/#lab-api', 'Engineering lab', 'HTTP JSON GET requests');
+    if (tool('benchmark')) add('lab-benchmark', 'Performance benchmark', '/#lab-benchmark', 'Engineering lab', 'linear binary search speed');
   }
   const projects = routes.has('work') ? visible(content.projects).filter(p => /^[\w-]+$/.test(p.id))
     .map(p => add(p.id, p.title, '/projects/' + p.id, 'Project', p.description, p.stack, p.category)) : [];
+  if (routes.has('work') && tool('jobMatcher')) add('role-match', 'Job description matcher', routes.get('work').url+'#role-match', 'Work', 'role skills requirements');
+  if (routes.has('research') && tool('experiment') && content.manuscripts?.some(p => p.published && ['mesh-hop-budget','p2p-session-lifetime'].includes(p.id))) {
+    add('experiment', 'Research experiment simulator', '/research#experiment', 'Research', 'P2P mesh');
+  }
+  if (projects.length) {
+    const example = projects.find(p => p.id === 'share-and-drop') || projects[0];
+    for (const [id,title] of Object.entries({architecture:'System architecture',device:'Interactive 3D device',walkthrough:'Code walkthrough',evolution:'Project evolution',decisions:'Engineering decision log'})) {
+      if (tool(id)) add('tool-'+id, title, example.url+'#tool-'+id, example.title, 'case study');
+    }
+  }
   const writing = routes.has('articles') ? visible(articles)
     .filter(a => (!a.status || a.status === 'published') && /^[a-z0-9-]+$/.test(a.slug))
     .map(a => add(a.slug, a.title, '/articles/' + a.slug, 'Article', a.category, a.tags, a.excerpt)) : [];

@@ -327,7 +327,29 @@ function maintenancePanel(s){
 function renderFeatures(v){
  const s=content.site;
  const switches=items=>items.map(([key,label])=>check(label,key,s[key]===true)).join('');
- v.innerHTML=`<div class="admin-columns">
+ const caseOptions=[
+  ['architectureEnabled','Interactive system architecture'],
+  ['deviceEnabled','Interactive 3D device'],
+  ['walkthroughEnabled','Code walkthrough'],
+  ['evolutionEnabled','Project evolution'],
+  ['decisionsEnabled','Engineering decision log']
+ ];
+ const otherOptions=[
+  ['apiPlaygroundEnabled','API playground'],
+  ['benchmarkEnabled','Performance benchmark'],
+  ['jobMatcherEnabled','Job description matcher'],
+  ['experimentEnabled','Research experiment simulator'],
+  ['circuitEnabled','Interactive circuit logo']
+ ];
+ const all=[...caseOptions,...otherOptions];
+ v.innerHTML=`${panel('Advanced tools',check('Show advanced tools','advancedToolsEnabled',s.advancedToolsEnabled===true)
+   +'<p role="status" id="tool-summary" class="notice"></p>',
+   'Turn this off and save to return to the previous interface. Your selections and project notes stay saved.')}
+ <div class="admin-columns" id="tool-choices">
+  <div>${panel('Project pages',switches(caseOptions),'Open a published case study in Work. Add optional stages and decisions under Projects.')}</div>
+  <div>${panel('Lab, work and research',switches(otherOptions),'The playground and benchmark use the engineering lab. Matching appears in Work. The simulator needs a published study in Research.')}</div>
+ </div>
+ <div class="admin-columns">
  <div>${panel('Portfolio sections',switches([
   ['researchEnabled','Research and manuscripts'],['softwareEnabled','Software downloads'],
   ['skillsEnabled','Skills'],['availabilityEnabled','Availability'],
@@ -340,7 +362,13 @@ function renderFeatures(v){
  ]))}
  ${panel('Search Console',field('Verification code','verification',s.verification,{help:'Paste only the content value from the Google verification tag. Never enter a password or private key.'}))}
  </div></div>`;
- bind(v,s);
+ const reflect=()=>{
+   const n=all.filter(([key])=>s[key]).length;
+   v.querySelector('#tool-summary').textContent=s.advancedToolsEnabled
+    ? `${n} of 10 selected. Hidden pages and sections stay hidden. Use Preview to check changes before saving.`
+    : 'The previous layout is selected. All ten additions will be hidden. Switch back on to restore your choices.';
+ };
+ bind(v,s,()=>{changed();reflect();});reflect();
 }
 
 const displayNumber=value=>Number(value||0).toLocaleString();
@@ -578,7 +606,11 @@ function collectionField(key,item,name,label){
   if(item.project&&!options.some(([id])=>id===item.project))options.push([item.project,item.project]);
   return select('Related project',name,item.project,options);
  }
- const help=key==='projects'&&name==='demo'
+ const help=key==='projects'&&name==='evolution'
+  ? 'One stage per line. Use Stage | Note. Leave blank to use the existing project details.'
+  : key==='projects'&&name==='decisions'
+  ? 'One decision per line. Use Choice | Reason | Trade-off. These notes are public when enabled.'
+  : key==='projects'&&name==='demo'
   ? 'Built-in models include transfer, mesh, browser, wallet, messenger and assistant. You can also enter an HTTPS demo URL.'
   : '';
  return field(label,name,item[name],{large:longFields.has(name),type:['start','end'].includes(name)?'date':'text',help});

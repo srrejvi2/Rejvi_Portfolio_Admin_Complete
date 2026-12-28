@@ -217,7 +217,7 @@ function frame(cleanup){
 
  const more=Object.keys(editions).map(k=>pageLink(k)).join('');
  const bookmarks=pages.map(x=>pageLink(x.id)).join('');
- const sections=(menu=false)=>`<div><strong>Portfolio</strong>${bookmarks}</div><div><strong>Explore</strong>${more}</div><div><strong>Tools</strong>${labLink("Engineering lab")}${menu&&s.motionEnabled&&s.animations?'<button type="button" id="motion-toggle"></button>':""}
+ const sections=(menu=false)=>`<div><strong>Portfolio</strong>${bookmarks}</div><div><strong>Explore</strong>${more}</div><div><strong>Tools</strong>${labLink("Engineering lab")}${menu?toolLinks():''}${menu&&s.motionEnabled&&s.animations?'<button type="button" id="motion-toggle"></button>':""}
  <button data-command>Search portfolio</button>${s.assistantEnabled?'<button data-assistant>Ask about my work</button>':''}
  ${s.terminalEnabled?'<button data-terminal>Terminal</button>':''}<button data-qr="${esc(location.pathname)}">Share QR code</button>
  ${menu&&s.pet&&!preview?'<button type="button" id="pet-preference">Show companion</button>':''}
@@ -576,6 +576,7 @@ async function render(){
    const experiment=experiments.find(x=>x.project===project.id);
    if(experiment)main.querySelector('.cs-lead .cs-links')?.insertAdjacentHTML('beforeend',`<a class="cs-link" data-route href="/#lab-${experiment.id}">${labIcon} Try ${esc(experiment.title.toLowerCase())}</a>`);
  }
+ mountExhibits(main,project,key,cleanup);
  mountLab(main,cleanup);
  const updateMotion=observeMotion(main,cleanup);
  updateMotion();
@@ -607,7 +608,7 @@ async function render(){
 
 function form(selector,path,success){const f=$(selector);if(!f||preview)return;f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button'),status=f.querySelector('.form-status');b.disabled=true;status.textContent='…';try{await api(path,'POST',Object.fromEntries(new FormData(f)));f.reset();status.textContent=success;}catch(e){status.textContent=e.message;}finally{b.disabled=false;}};}
 form('#contact-form','contact',t('contactSuccess'));if(article){reading(article,cleanup);form('#comment-form','articles/'+article.slug+'/comments',t('commentSuccess'));form('#subscribe-form','subscribe','Address saved. Follow via RSS for updates while email delivery is off.');const box=$('#reactions');if(box&&!preview)box.onclick=async e=>{const b=e.target.closest('[data-reaction]');if(!b)return;box.querySelectorAll('button').forEach(x=>x.disabled=true);try{Object.assign(article,await api('articles/'+article.slug+'/reactions','POST',{kind:article.myReaction===b.dataset.reaction?null:b.dataset.reaction}));box.innerHTML=reactions(article);}catch(e){toast(e.message);}finally{box.querySelectorAll('button').forEach(x=>x.disabled=false);}};const copy=async()=>{try{await navigator.clipboard.writeText(location.href);toast(t('linkCopied'));}catch{toast(location.href);}};$('#copy-link').onclick=copy;$('#share-article').onclick=async()=>{if(navigator.share){try{await navigator.share({title:article.title,text:article.excerpt,url:location.href});return;}catch(e){if(e.name==='AbortError')return;}}await copy();};}
-const swipeSurface=$('#main');if(swipeSurface&&content.site.swipe){const pages=content.pages.filter(p=>p.visible!==false),idx=pages.findIndex(p=>'/'+p.slug===location.pathname);if(idx>=0){let start=null;const onStart=e=>{if(e.touches.length!==1||e.target.closest('input,textarea,select,button,[contenteditable],dialog,pre,.ac-gallery,table,[data-mode],.engineering')){start=null;return;}start=[e.touches[0].clientX,e.touches[0].clientY];};const onEnd=e=>{if(!start)return;const dx=e.changedTouches[0].clientX-start[0],dy=e.changedTouches[0].clientY-start[1];start=null;if(Math.abs(dx)>78&&Math.abs(dy)<58){const target=dx<0?pages[idx+1]:pages[idx-1];if(target)navigate('/'+target.slug,true,dx<0?1:-1);}};swipeSurface.addEventListener('touchstart',onStart,{passive:true});swipeSurface.addEventListener('touchend',onEnd,{passive:true});cleanup.push(()=>{swipeSurface.removeEventListener('touchstart',onStart);swipeSurface.removeEventListener('touchend',onEnd);});}}
+const swipeSurface=$('#main');if(swipeSurface&&content.site.swipe){const pages=content.pages.filter(p=>p.visible!==false),idx=pages.findIndex(p=>'/'+p.slug===location.pathname);if(idx>=0){let start=null;const onStart=e=>{if(e.touches.length!==1||e.target.closest('input,textarea,select,button,[contenteditable],dialog,pre,.ac-gallery,table,[data-mode],.engineering,.ex-match,.ex-research,.ex-project')){start=null;return;}start=[e.touches[0].clientX,e.touches[0].clientY];};const onEnd=e=>{if(!start)return;const dx=e.changedTouches[0].clientX-start[0],dy=e.changedTouches[0].clientY-start[1];start=null;if(Math.abs(dx)>78&&Math.abs(dy)<58){const target=dx<0?pages[idx+1]:pages[idx-1];if(target)navigate('/'+target.slug,true,dx<0?1:-1);}};swipeSurface.addEventListener('touchstart',onStart,{passive:true});swipeSurface.addEventListener('touchend',onEnd,{passive:true});cleanup.push(()=>{swipeSurface.removeEventListener('touchstart',onStart);swipeSurface.removeEventListener('touchend',onEnd);});}}
  if(!preview&&content.site.translate&&selectedLanguage!=='en')setTimeout(()=>{if(id===requestId)translatePage(selectedLanguage,{quiet:true});},0);
  if(location.hash)scrollToSection();
 }
@@ -1316,16 +1317,141 @@ const experiments=[
  {id:'sort',title:'Sorting',draw:algorithmPane,attach:mountAlgorithm,icon:'M3 20V7M9 20V3M15 20v-6M21 20V9'},
  {id:'pen',title:'Fourier pen',draw:penPane,attach:mountPen,icon:'M2 12c5-25 9 25 15 0s5 9 1 8M2 12h1'}
 ];
+
+// These controls are additive. An older server or the Studio master switch keeps the original layout.
+function enabledTool(key){
+ return content.site.advancedToolsEnabled===true&&content.site[key+'Enabled']===true;
+}
+function researchDemo(){
+ return enabledTool('experiment')&&available(content,'research')&&content.manuscripts.some(x=>x.published&&['mesh-hop-budget','p2p-session-lifetime'].includes(x.id));
+}
+function toolLinks(){
+ const items=[];
+ if(enabledTool('jobMatcher')&&visible('work'))items.push([href('work')+'#role-match','Job description matcher']);
+ if(labAvailable()&&enabledTool('apiPlayground'))items.push(['/#lab-api','API playground']);
+ if(labAvailable()&&enabledTool('benchmark'))items.push(['/#lab-benchmark','Performance benchmark']);
+ if(researchDemo())items.push(['/research#experiment','Research simulator']);
+ return items.map(([path,label])=>`<a href="${esc(path)}" data-route>${label}</a>`).join('');
+}
+// Ignore late module responses after navigation. A failed download leaves the rest of the page usable.
+function loadExhibit(root,name,p,cleanup){
+ const controller={active:true};
+ cleanup.push(()=>{controller.active=false;});
+ const start=async()=>{
+   root.setAttribute('aria-busy','true');
+   root.innerHTML='<span class="ex-loading" role="status">Opening tool…</span>';
+   try{
+     const module=await (name==='Device'?import('./device.js'):
+       ['Decisions','Architecture','Evolution'].includes(name)?import('./journey.js'):
+       ['Research','Api','Benchmark'].includes(name)?import('./lab.js'):import('./workbench.js'));
+     if(!controller.active||!root.isConnected)return;
+     root.replaceChildren();
+     if(p)module['mount'+name](root,content,p,cleanup);
+     else module['mount'+name](root,content,cleanup);
+   }catch{
+     if(!controller.active||!root.isConnected)return;
+     root.innerHTML='<div class="ex-loading" role="status">This tool could not open. <button type="button">Try again</button></div>';
+     root.querySelector('button').onclick=start;
+   }finally{if(controller.active)root.removeAttribute('aria-busy');}
+ };
+ start();
+}
+function mountExhibits(main,project,key,cleanup){
+ if(!content.site.advancedToolsEnabled)return;
+ if(enabledTool('circuit')){
+   const mark=document.querySelector('.mast .identity');
+   const trace='M3 7H37L42 2H60L65 7H99L104 2H119M81 7L86 12H127L132 7H145';
+   mark.classList.add('ex-mark');
+   mark.insertAdjacentHTML('beforeend',`<svg class="ex-circuit" viewBox="0 0 148 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+     <path d="${trace}" opacity=".38"/>
+     <path d="${trace}" pathLength="100" class="ex-pulse"/>
+     <g fill="var(--bg)"><circle cx="3" cy="7" r="2"/><circle cx="119" cy="2" r="1.6"/><circle cx="145" cy="7" r="2"/></g>
+   </svg>`);
+ }
+ if(key==='research'&&researchDemo()){
+   const heading=main.querySelector('[data-ac-page="research"] .ac-head');
+   if(heading){
+     heading.insertAdjacentHTML('afterend','<section id="experiment" class="ex-research" aria-label="Research experiment simulator" translate="no" tabindex="-1"></section>');
+     loadExhibit(main.querySelector('#experiment'),'Research',null,cleanup);
+   }
+ }
+ if(enabledTool('jobMatcher')&&visible('work')){
+   if(location.pathname===href('work')){
+     const bar=main.querySelector('.filter-bar');
+     if(bar){
+       bar.insertAdjacentHTML('beforebegin',`<details class="ex-match" translate="no" id="role-match">
+        <summary><span><strong>Match a job description</strong> <span>Find projects by skill</span></span><span aria-hidden="true"></span></summary>
+        <div class="ex-match-body"></div></details>`);
+       const box=main.querySelector('#role-match');
+       let mounted=false;
+       const reveal=()=>{if(box.open&&!mounted){mounted=true;loadExhibit(box.querySelector('.ex-match-body'),'Matcher',null,cleanup);}};
+       box.ontoggle=reveal;
+       if(location.hash==='#role-match'){box.open=true;reveal();}
+     }
+   }
+   const head=main.querySelector('[data-ac-page="resume"] .ac-head');
+   if(head)head.insertAdjacentHTML('beforeend',`<a class="ac-link ex-match-link" data-route href="${esc(href('work'))}#role-match">Match a job description ↗</a>`);
+ }
+ if(!project)return;
+ const tools=[
+  ['architecture','Architecture','Architecture'],['device','3D device','Device'],
+  ['walkthrough','Code walkthrough','Code'],['evolution','Evolution','Evolution'],
+  ['decisions','Decision log','Decisions']
+ ].filter(([id])=>enabledTool(id));
+ const container=main.querySelector('.cs-page'),anchor=container?.querySelector('.cs-facts')||container?.querySelector('.cs-lead');
+ if(!tools.length||!anchor)return;
+ anchor.insertAdjacentHTML('afterend',`<section class="ex-project" aria-labelledby="ex-heading" translate="no">
+   <header class="ex-section-head"><h2 id="ex-heading">Inside the <em>build</em></h2>
+    <div role="tablist" aria-label="Project tools">${tools.map(([id,label])=>`<button type="button" role="tab" id="tool-${id}" data-case-tool="${id}" aria-controls="ex-content">${label}</button>`).join('')}</div>
+   </header>
+   <div id="ex-content" role="tabpanel" tabindex="0"></div>
+ </section>`);
+ const section=container.querySelector('.ex-project'),target=section.querySelector('#ex-content');
+ const tabs=[...section.querySelectorAll('[role="tab"]')];
+ // Keep the original diagram when it is the lead image or the interactive flow is disabled.
+ if(enabledTool('architecture'))container.querySelectorAll(':scope > .cs-flow').forEach(el=>{el.hidden=true;});
+ let active=-1;
+ const release=[];
+ const reset=()=>release.splice(0).forEach(dispose=>dispose());
+ cleanup.push(reset);
+ function choose(i,update=false){
+   if(active===i)return;
+   active=i;reset();
+   tabs.forEach((tab,j)=>{tab.setAttribute('aria-selected',String(i===j));tab.tabIndex=i===j?0:-1;});
+   target.setAttribute('aria-labelledby',tabs[i].id);
+   if(update)history.replaceState(history.state,'',location.pathname+location.search+'#'+tabs[i].id);
+   loadExhibit(target,tools[i][2],project,release);
+ }
+ tabs.forEach((tab,i)=>{
+   tab.onclick=()=>choose(i,true);
+   tab.onkeydown=e=>{
+     const next={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1}[e.key];
+     if(!Number.isInteger(next))return;
+     e.preventDefault();tabs[next].focus();choose(next,true);
+   };
+ });
+ choose(Math.max(0,tabs.findIndex(el=>'#'+el.id===location.hash)));
+}
+function labExperiments(){
+ const list=[...experiments];
+ const add=(id,title,handler,icon)=>list.push({id,title,icon,draw:()=>'',attach:(root,release)=>loadExhibit(root,handler,null,release)});
+ if(enabledTool('apiPlayground'))add('api','API playground','Api','M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18');
+ if(enabledTool('benchmark'))add('benchmark','Benchmark','Benchmark','M3 18a10 10 0 1 1 18 0M12 15l6-7M4 18h16');
+ return list;
+}
+
 function engineeringLab(){
+ const options=labExperiments();
  return `<section class="wrap engineering" id="lab" tabindex="-1" aria-labelledby="lab-title">
   <header class="lab-head"><h2 id="lab-title">Engineering <em>lab</em></h2>
-  <div class="lab-tabs" role="tablist" aria-label="Interactive experiments">${experiments.map(x=>`<button type="button" role="tab" id="lab-tab-${x.id}" aria-controls="lab-panel" data-experiment="${x.id}">${SVG(x.icon,17)}${x.title}</button>`).join('')}</div></header>
+  <div class="lab-tabs${options.length>4?' ex-wide':''}"  role="tablist" aria-label="Interactive experiments">${options.map(x=>`<button type="button" role="tab" id="lab-tab-${x.id}" aria-controls="lab-panel" data-experiment="${x.id}">${SVG(x.icon,17)}${x.title}</button>`).join('')}</div></header>
   <div id="lab-panel" role="tabpanel" tabindex="0"><div class="lab-stage"></div><div class="lab-references"></div></div>
  </section>`;
 }
 function mountLab(main,cleanup){
  const lab=main.querySelector('#lab');
  if(!lab)return;
+ const options=labExperiments();
  const buttons=[...lab.querySelectorAll('[role=tab]')],panel=lab.querySelector('#lab-panel'),stage=lab.querySelector('.lab-stage');
  // Retain a sketch only on this page. Switching tabs must not discard a stroke.
  const scratch={};
@@ -1347,6 +1473,7 @@ function mountLab(main,cleanup){
      (study?`<a data-route href="/research#study-${x.note}">${esc(study.title)}${northeast}</a>`:'')+
      (x.id==='pen'?`<button class="lab-save" type="button">${SVG('M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',17)}Save drawing as SVG</button>`:'')+
      `<button type="button" data-qr="/#lab-${x.id}">${SVG('M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h4v4m-6-1v1',16)}Share this tool</button>`;
+   stage.setAttribute('translate',['api','benchmark'].includes(x.id)?'no':'yes');
    stage.innerHTML=x.draw();
    x.attach(stage,release,scratch);
    if(interacted){
@@ -1356,14 +1483,14 @@ function mountLab(main,cleanup){
    }
  }
  buttons.forEach((b,i)=>{
-   b.onclick=()=>choose(experiments[i],true);
+   b.onclick=()=>choose(options[i],true);
    b.onkeydown=e=>{
      const target={ArrowLeft:(i+buttons.length-1)%buttons.length,ArrowRight:(i+1)%buttons.length,Home:0,End:buttons.length-1}[e.key];
      if(!Number.isInteger(target))return;
      e.preventDefault();buttons[target].focus();buttons[target].click();
    };
  });
- choose(experiments.find(x=>location.hash==='#lab-'+x.id)||experiments[0],false);
+ choose(options.find(x=>location.hash==='#lab-'+x.id)||options[0],false);
 }
 function observeMotion(root,cleanup){
  const selector='.print-item,.lab-stage,.atlas,.chapter';
@@ -1383,7 +1510,7 @@ function observeMotion(root,cleanup){
 }
 function scrollToSection(){
  const hash=location.hash.slice(1);
- const target=document.getElementById(hash.startsWith('lab-')?'lab':hash);
+ const target=hash.startsWith('tool-')?document.querySelector('.ex-project'):document.getElementById(hash.startsWith('lab-')?'lab':hash);
  if(!target)return;
  if(hash.startsWith('study-'))target.querySelector('details')?.setAttribute('open','');
  target.scrollIntoView({block:'start',behavior:'instant'});
