@@ -479,7 +479,7 @@ function mountPixel(signal) {
     const travel = manual ? 120 : height;
     const low = Math.max(0, y - travel - 20 - ih), high = y + size + travel + 20 + ih;
     if (!dragging) {
-      for (const control of document.querySelectorAll(':is(#main,#footer) :is(a,button,input,textarea,select,summary)')) {
+      for (const control of document.querySelectorAll(':is(#main,#footer) :is(a,button,input,textarea,select,summary,.feed-options,.subscribe-form .form-status)')) {
         const r = control.getBoundingClientRect();
         if (!r.width || !r.height || r.bottom < low+top || r.top > high+top) continue;
         if (control.localName === 'a' && r.height > 2*size && r.width > 2*size) continue;
@@ -662,7 +662,7 @@ export function mountTools(content, articles, cleanup) {
         message.setAttribute('role', 'status');
         message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
         dialog.append(message);
-        import('./guide.js?v=26').then(({mountGuide}) => {
+        import('./guide.js?v=2601').then(({mountGuide}) => {
           if (!dialog.open || !dialog.isConnected) return;
           return mountGuide(dialog, content, articles, { preview, signal: life.signal });
         }).catch(() => {

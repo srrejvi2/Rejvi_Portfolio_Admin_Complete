@@ -171,3 +171,29 @@ html[data-visitor-theme="dark"] .primary{background:var(--accent)!important;colo
   border-top-color:var(--line);box-shadow:inset 0 1px 0 var(--neo-rim);
  }
 }
+
+/* Keep the actual XML endpoint for feed readers. Visitors copy its address here. */
+.article-connect-actions,#rss {min-width:0}
+.feed-options {max-width:32rem;margin-bottom:24px}
+.article-connect-actions .feed-options {max-width:none;margin:0 0 3px;padding-bottom:17px;border-bottom:1px solid var(--line)}
+.feed-email {margin-top:16px;line-height:1.45}
+.feed-email .feed-signup {display:block;text-decoration:none}
+.feed-email .text-link {display:inline-flex;align-items:center;gap:.5em;font-size:.94rem;font-weight:600}
+.feed-email small {display:block;font-weight:400;max-width:46ch;margin-top:6px;font-size:.83rem;color:var(--muted)}
+#rss {scroll-margin-top:12px}
+.article-connect-actions #rss {max-width:none;margin:0}
+#rss summary {list-style:none;cursor:pointer;user-select:none}
+.article-connect-actions #rss summary {width:100%}
+#rss summary::-webkit-details-marker {display:none}
+#rss summary::after {content:"";width:7px;height:7px;border-right:1.6px solid;border-bottom:1.6px solid;transform:translateY(-2px) rotate(45deg)}
+#rss[open] summary::after {transform:translateY(2px) rotate(225deg)}
+#rss .rss-instructions {padding:15px 0 0;color:var(--muted);font-size:.93rem;line-height:1.55}
+#rss p {margin:0 0 12px;font:inherit;color:inherit}
+#rss strong {color:var(--ink)}
+#rss .rss-instructions div {display:flex;gap:10px;flex-wrap:wrap}
+#rss input {flex:10 1 13.5rem;min-width:0;margin:0;min-height:44px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:var(--neo-small,var(--radius));box-shadow:var(--neo-inset,none);padding:9px 10px;font:400 1rem/1.4 var(--body);-webkit-user-select:text;user-select:text}
+#rss button {flex:1 0 auto;padding:9px 15px;min-height:44px}
+#rss small {display:block;text-align:center;color:var(--ink);margin-top:8px;font-size:.82rem}
+#rss small:empty {display:none}
+#rss :is(summary,input,button):focus-visible {outline:2px solid var(--signal);outline-offset:3px}
+@media print {.feed-options {display:none}}

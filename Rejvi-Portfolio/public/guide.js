@@ -1,6 +1,6 @@
 import {available, editions} from './catalog.js';
 import {plan, restrictedQuestion} from './evidence.js?v=26';
-import {pixelMark} from './tools.js?v=26';
+import {pixelMark} from './tools.js?v=2601';
 import {cloudReply} from './intelligence.js?v=26';
 
 // Tab memory only. A full reload, cleared chat or loss of the page releases it.
