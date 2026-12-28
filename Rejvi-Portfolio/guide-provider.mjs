@@ -72,7 +72,7 @@ function visitorFeatures(c,enabled,articles){
   'What visitors can do on this website',
   work.length&&'Projects — explore '+work.length+' published projects, including '+work.slice(0,3).map(p=>p.title).join(', '),
   work.length>1&&enabled(9)&&available(c,'compare')&&'Compare projects — see two projects side by side.',
-  work.length&&enabled(23)&&enabled(7)&&page('home')&&c.site.demosEnabled&&c.sections?.some(x=>x.id==='projects'&&x.visible)&&'Engineering lab — try message routing, file transfer and sorting demos.',
+  work.length&&enabled(23)&&enabled(7)&&page('home')&&c.site.demosEnabled&&c.sections?.some(x=>x.id==='projects'&&x.visible)&&'Engineering lab — try message routing and file transfer demos.',
   enabled(15)&&available(c,'education')&&'Education — read about the developer’s academic background.',
   enabled(14)&&available(c,'research')&&'Research — explore studies and proposals.',
   enabled(17)&&page('resume')&&'Résumé — review professional, academic and ATS formats.',

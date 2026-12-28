@@ -25,5 +25,43 @@ export function forReaders(c){
   }
   c.events=c.events.filter(x=>x.enabled);
   c.awards=c.awards.filter(x=>!(x.title==='New award'&&!x.detail&&!x.url&&!x.period&&!x.institution));
+  return readingCopy(c);
+}
+
+// Refine the original template wording on the reader copy only. The owner can
+// replace each label in Studio; custom text and the stored record take priority.
+function readingCopy(c){
+  const replace=(record,field,original,value)=>{
+    if(record?.[field]===original)record[field]=value;
+  };
+  const p=c.profile, labels=c.copy;
+  replace(p,'headline','Thoughtful code.\nReal-world possibilities.','Computer Science student');
+  const intro='I’m Rejvi, a Computer Science student in Kuala Lumpur. I build full-stack web applications and AI workflows that turn complex ideas into useful experiences.';
+  if(c.projects.some(x=>x.id==='bluetooth-mesh')&&c.projects.some(x=>x.id==='share-and-drop')){
+    replace(p,'intro',intro,'I built Share & Drop to send files with a QR code. With Bluetooth Mesh, I explored how phones can relay messages without internet access.');
+  }else replace(p,'intro',intro,'I build web applications and experiment with connected devices and AI workflows.');
+  replace(p,'internship','Industrial training concludes on November 20, 2026.','Industrial training completed on 20 November 2026.');
+  replace(labels,'workHeading','A few things I’ve built.','Projects in practice');
+  replace(labels,'aboutHeading','An engineer’s mindset.\nA learner’s curiosity.','What I like to build');
+  replace(labels,'servicesHeading','Ideas, brought to life.','Development and automation');
+  replace(labels,'skillsHeading','The right tools. A thoughtful approach.','Tools I use');
+  replace(labels,'articlesHeading','Learning out loud.','Recent writing');
+  replace(labels,'ctaHeading','Good things start with a conversation.','Get in touch');
+  replace(labels,'ctaText','Tell me what you have in mind.','I welcome project questions, internship opportunities and research collaborations.');
+  replace(c.site,'footer','Made with curiosity. Built with care.','');
+  for(const pg of c.pages){
+    if(pg.id==='work'){
+      replace(pg,'title','From a first idea to a working product.','Project archive');
+      replace(pg,'subtitle','A selection of full-stack projects and intelligent workflows.','Explore the code, design decisions and trade-offs behind each project.');
+    }
+    if(pg.id==='about'){
+      replace(pg,'title','Curiosity is my starting point.','About me');
+      replace(pg,'subtitle','The person, the principles, and the journey behind the code.','');
+    }
+    if(pg.id==='articles')replace(pg,'title','Notes from a curious mind.','Field notes');
+    if(pg.slug==='email-updates')replace(pg,'body',`Feedrabbit is a third-party service with a free Basic plan. Select "Subscribe with Feedrabbit" below, then choose "Sign Up to Subscribe" and follow Feedrabbit's signup steps.
+
+Already on the Join list? Sign up separately on Feedrabbit to receive these updates.`,'Use the free Basic plan and confirm your subscription on Feedrabbit. If you previously joined my announcement list, you’ll still need to subscribe here for new articles.');
+  }
   return c;
 }

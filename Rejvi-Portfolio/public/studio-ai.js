@@ -334,16 +334,20 @@ export function providerStatus(info){
 
 export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  if(!document.getElementById('studio-ai-styles')){
-  const sheet=document.createElement('link');sheet.id='studio-ai-styles';sheet.rel='stylesheet';sheet.href='/studio-ai.css';document.head.append(sheet);
+  const sheet=document.createElement('link');sheet.id='studio-ai-styles';sheet.rel='stylesheet';sheet.href='/studio-ai.css?v=29';document.head.append(sheet);
  }
  const enabled=n=>site[flag(n)]!==false;
  const master=()=>site.guideMaster!==false;
  const names=guideGroups.flatMap(([,values])=>values);
  let count=0,job,cloudReady=false,serial=0;
- const groups=guideGroups.map(([name,items],i)=>panel(name,items.map(label=>{
-  const n=++count;
-  return check(num(n)+' · '+label,flag(n),enabled(n));
- }).join('')+`<small data-selected="${i}"></small>`));
+ const groups=guideGroups.map(([name,items],i)=>`
+  <details class="panel ai-group">
+   <summary>${esc(name)} <small data-selected="${i}"></small></summary>
+   ${items.map(label=>{
+    const n=++count;
+    return check(num(n)+' · '+label,flag(n),enabled(n));
+   }).join('')}
+  </details>`);
  const limit=(key,label,defaultValue,max)=>`<label>${label}<input type="number" inputmode="numeric" required min="1" step="1" max="${max}" data-field="${key}" value="${esc(site[key]??defaultValue)}"><small>1–${quantity(max)}</small></label>`;
  const advanced=`<details class="panel" data-ai-settings>
  <summary>Advanced controls</summary>
@@ -360,18 +364,20 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  </div></details>`;
  view.innerHTML=`<div class="ai-studio">
  <section class="panel ai-master">
+ ${check('Show the visitor guide','assistantEnabled',site.assistantEnabled!==false)}
  ${check('Enable AI features','guideMaster',master())}
  <p data-status role="status"></p>
- <p>Use Save website to publish changes. The original guide has a separate switch under Features → Visitor tools.</p>
+ <p>Use Save website to publish. Open Advanced controls to check usage and limits.</p>
  </section>
  <div class="ai-choice" role="group" aria-label="AI Control Center views">
  ${button('Feature switches','data-ai-view="settings" aria-pressed="true"')}
  ${button('Private tools','data-ai-view="private" aria-pressed="false"')}
+ ${button('Questions & answers →','data-go="FAQs"')}
  </div>
  <div data-ai-settings-page>
  ${advanced}
  <div class="admin-columns ai-switches"><div>${groups[0]}${groups[2]}</div><div>${groups[1]}${groups[3]}</div></div>
- <p class="notice">The guide follows page visibility and published status. Edit public answers in Portfolio → Assistant. Switch 36 hides advanced controls while keeping these switches accessible.</p>
+ <p class="notice">Pixel uses published content from visible pages. You can show or hide Advanced controls with switch 36 in Private Studio tools.</p>
  </div>
  <div data-ai-private hidden>
  <section class="panel"><header class="panel-heading"><h2>Private tools</h2>
@@ -400,7 +406,7 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  }
  function reflect(){
   const selected=names.filter((_,i)=>enabled(i+1)).length;
-  const guide=site.assistantEnabled===false?'The visitor guide is hidden in Features.':
+  const guide=site.assistantEnabled===false?'The visitor guide is hidden.':
     !master()||!enabled(1)?'The portfolio guide remains available from the menu.':
     site.guideCloud===true?'Pixel uses published portfolio information.':'Automatic AI replies are off.';
   get('[data-status]').textContent=`${master()?selected+' of 36 selected.':'AI features are paused. Your selections are kept.'} ${guide}`;
@@ -451,7 +457,7 @@ export function mountStudio(view,{site,api,changed,go,check,panel,select}){
  view.onclick=e=>{
   const b=e.target.closest('button');
   if(!b)return;
-  if(b.dataset.go==='Security'||b.dataset.go==='Analytics')go(b.dataset.go);
+  if(['Security','Analytics','FAQs'].includes(b.dataset.go))go(b.dataset.go);
   if(b.dataset.aiView)switchPage(b.dataset.aiView==='private'&&master());
   if(b.hasAttribute('data-print-report'))window.print();
  };

@@ -11,8 +11,9 @@ const visible = (c, key) => {
   if(entry) return entry.visible!==false;
   return !c.pages || !['contact','resume','work'].includes(key);
 };
-const training = p => p.internship==='Industrial training concludes on November 20, 2026.'
-  ? 'Scheduled end date · 20 November 2026' : p.internship;
+const training = p => ['Industrial training concludes on November 20, 2026.',
+  'Industrial training completed on 20 November 2026.'].includes(p.internship)
+  ? 'Completed on 20 November 2026.' : p.internship;
 const researchOn = c => c.site.researchEnabled !== false && visible(c, 'research');
 const join = (...xs) => xs.filter(Boolean).map(esc).join(' · ');
 const label = text => text ? `<span class="ac-label">${esc(text)}</span>` : '';
@@ -20,7 +21,6 @@ const para = text => text ? `<p>${esc(text)}</p>` : '';
 const group = (title, html) => html ? `<section class="ac-group"><h2>${esc(title)}</h2><div>${html}</div></section>` : '';
 const actions = (...links) => links.some(Boolean) ? `<div class="ac-actions">${links.filter(Boolean).join('')}</div>` : '';
 const route = (c, key, text) => visible(c,key) ? `<a class="ac-link" href="/${esc(page(c,key)?.slug || key)}" data-route>${esc(text)} <span aria-hidden="true">→</span></a>` : '';
-const qr = (url, name) => `<button type="button" class="ac-link" data-qr="${esc(url)}" aria-label="Show QR code for ${esc(name)}">QR code</button>`;
 const localPDF = url => safeURL(url) && /^\/(documents|uploads)\/[^/]+\.pdf$/.test(url);
 const viewLink = (url, text='View record') => localPDF(url)
   ? `<a class="ac-link" href="${esc(url)}?view=1" target="_blank" rel="noopener">View PDF <span aria-hidden="true">↗</span></a>`
@@ -40,8 +40,10 @@ function heading(c, key, section, main, deck) {
   const p = page(c,key);
   // Respect edited page titles while replacing the original template headlines.
   const template = ['Learning. Building. Moving forward.', 'Let’s make something useful.'].includes(p?.title);
+  const subtitle=p?.subtitle;
+  const defaultDeck=['My education, technical toolkit, and professional journey.', "Have a web development project, AI bot idea, or job opportunity? Let's connect and build something great!"].includes(subtitle);
   return `<header class="ac-head">${label(section)}<h1>${esc((!template && p?.title) || main)}</h1>
-    ${para(p?.subtitle || deck)}</header>`;
+    ${para(defaultDeck ? deck : subtitle || deck)}</header>`;
 }
 
 function record(x,extras='',level=3) {
@@ -56,23 +58,26 @@ const records = (c, key, title) => {
   const heading = key==='education' && custom==='Education' ? 'Qualifications' : custom || title;
   return group(heading, items(c,key).map(x=>record(x)).join(''));
 };
-function skills(c) {
-  if(c.site.skillsEnabled===false) return '';
-  return group(c.copy?.skillsHeading || 'Technical skills', items(c,'skills').map(x =>
-    `<div class="ac-pair"><strong>${esc(x.title)}</strong><span>${esc(x.items)}</span></div>`).join(''));
-}
-function projects(c) {
-  if(!visible(c,'work')) return '';
-  return group('Project experience',items(c,'projects').map(x => record({
-    ...x, period:x.date || x.category, institution:x.stack, image:'', url:'', detail:x.description
-  }, `<a class="ac-link" href="/projects/${esc(encodeURIComponent(x.id))}" data-route>View project →</a>`)).join(''));
+function selectedWork(c) {
+  if (!visible(c,'work')) return '';
+  const portfolio=items(c,'projects');
+  const featured=portfolio.filter(x=>x.featured);
+  const selected=(featured.length ? featured : portfolio).slice(0,2);
+  return group('Applied skills',selected.map(x=>{
+    const href='/projects/'+encodeURIComponent(x.id);
+    const role=x.role || x.category;
+    return `<article class="ac-entry">
+      <div class="ac-meta">${label(role)}</div>
+      <div><h3><a data-route href="${esc(href)}">${esc(x.title)} <span aria-hidden="true">→</span></a></h3>
+      ${para(x.outcome || x.description)}</div></article>`;
+  }).join(''));
 }
 
 function catalogue(rows, filterName='Category') {
   if(!rows.length) return '';
   const filters=[...new Set(rows.map(row=>row.category).filter(Boolean))];
   const years=[...new Set(rows.flatMap(x=>String(x.period||'').match(/\b(?:19|20)\d{2}\b/g)||[]))].sort().reverse();
-  const controls = rows.length>1;
+  const controls = rows.length>4;
   return `<section class="ac-list" aria-label="Entries">
     ${controls?`<div class="ac-controls"><label>Find an entry<input data-search type="search" placeholder="Search by keyword" autocomplete="off"></label>
     ${filters.length>1?`<label>${esc(filterName)}<select data-filter><option value="">All</option>${filters.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>`:''}
@@ -85,8 +90,7 @@ function catalogue(rows, filterName='Category') {
 function education(c) {
   return heading(c,'education','Academic record','Education','Qualifications and academic distinctions.')
     + records(c,'education','Qualifications') + records(c,'awards','Honours')
-    + records(c,'certifications','Certifications') + skills(c)
-    + group(c.copy?.languagesHeading || 'Languages', para(c.profile.languages))
+    + records(c,'certifications','Certifications')
     + actions(route(c,'achievements','View achievements'),route(c,'resume','View CV')) + gallery;
 }
 
@@ -101,8 +105,8 @@ function achievements(c) {
 function experience(c) {
   return heading(c,'experience','Professional record','Experience',c.profile.role)
     + records(c,'experience','Work history') + group('Industrial training',para(training(c.profile)))
-    + records(c,'volunteering','Volunteering') + projects(c) + skills(c)
-    + actions(route(c,'resume','View CV'),route(c,'contact','Get in touch')) + gallery;
+    + records(c,'volunteering','Volunteering') + selectedWork(c)
+    + actions(route(c,'work','All projects'),route(c,'resume','View CV'),route(c,'contact','Get in touch')) + gallery;
 }
 
 function manuscript(x,c) {
@@ -112,7 +116,7 @@ function manuscript(x,c) {
   return `<article id="study-${esc(x.id)}" class="ac-entry ac-note"><div class="ac-meta">${label(x.year)}${para(x.status)}</div>
     <div>${label(x.category)}<h2>${esc(x.title)}</h2>
     <div class="ac-source">${esc(name)}</div>${para(x.summary)}
-    ${x.body || x.method?`<details><summary>Read manuscript</summary><div class="ac-body">
+    ${x.body || x.method?`<details><summary>${/proposal/i.test(x.status)?'Read proposal':'Read manuscript'}</summary><div class="ac-body">
     ${x.method?`<h3>Approach</h3>${para(x.method)}`:''}${markdown(x.body || '')}
     <button type="button" class="ac-link" data-print>Print or save as PDF</button></div></details>`:''}
     ${actions(match && `<a class="ac-link" href="/projects/${esc(match.id)}" data-route>${esc(match.title)} →</a>`,
@@ -125,9 +129,12 @@ function research(c) {
     ...items(c,'research').map(x=>({category:'Research record',period:x.period,html:record({...x,url:''},viewLink(x.url,'Read publication'),2)})),
     ...published(c,'manuscripts').map(x=>({category:x.category || 'Manuscript',period:x.year,html:manuscript(x,c)}))
   ];
-  return heading(c,'research','Notebook','Research','Publications, working notes and study proposals.')
+  const proposals=rows.length>0 && !items(c,'research').length && published(c,'manuscripts').every(x=>/proposal/i.test(x.status));
+  return heading(c,'research','Notebook','Research',proposals
+    ? 'Study proposals and the methods I plan to use.'
+    : 'Research records and working notes.')
     + (catalogue(rows) || para('No research entries have been published yet.'))
-    + actions(route(c,'roadmap','See the roadmap'),route(c,'contact','Discuss research')) + gallery;
+    + actions(route(c,'contact','Discuss research')) + gallery;
 }
 
 function roadmap(c) {
@@ -149,7 +156,7 @@ function software(c) {
       <div class="ac-shots">${files.map((file,i)=>photo(file,x.title+' · '+(i+1))).join('')}</div>
       ${x.notes || x.checksum ? `<details><summary>Release details</summary>${para(x.notes)}
       ${x.checksum?`<p>SHA-256 checksum<br><code>${esc(x.checksum)}</code></p>`:''}</details>`:''}
-      ${actions(download(x.url,'Download',x.title),qr(x.url,x.title),project && `<a class="ac-link" href="/projects/${esc(encodeURIComponent(project.id))}" data-route>View project →</a>`)}
+      ${actions(download(x.url,'Download',x.title),project && `<a class="ac-link" href="/projects/${esc(encodeURIComponent(project.id))}" data-route>View project →</a>`)}
       </div></article>`};
   });
   return heading(c,'software','Downloads','Software','Public releases and version notes.')
@@ -184,9 +191,18 @@ function cvBody(c,mode) {
     }))) : '') : '';
   const ordered = academic ? education + distinctions + research + work + employment + tools
     : tools + employment + work + education + distinctions + research;
-  return `<div class="ac-cv-controls">${para(hint)}
-    ${actions(download(doc,'Download '+name+' CV',name+' CV'),localPDF(doc)&&viewLink(doc),
-      '<button type="button" class="button" data-print>Print or save as PDF</button>',qr(doc && safeURL(doc) ? doc : '/resume?type='+mode,name+' CV'))}
+  const hasDownload=safeURL(doc);
+  const print=`<button type="button" class="${hasDownload?'ac-link':'button primary'}" data-print>Print or save as PDF</button>`;
+  return `<div class="ac-cv-controls">
+      ${hasDownload ? download(doc,mode==='professional'?'Download CV':'Download '+name+' CV',name+' CV') : print}
+      <details class="ac-formats">
+        <summary>Other formats &amp; options</summary>
+        <div class="ac-switch" role="group" aria-label="Résumé format">
+          ${Object.entries(cvModes).map(([key,[label]])=>`<button type="button" data-mode="${key}" aria-pressed="${key===mode}" aria-controls="ac-document">${label}</button>`).join('')}
+        </div>
+        ${para(hint)}
+        ${actions(localPDF(doc)&&viewLink(doc),hasDownload&&print)}
+      </details>
     </div><article class="ac-cv ac-cv-${mode}" aria-label="${esc(name)} résumé">
       <h2>${esc(p.name)}</h2>${para(p.role)}
       <div>${join(p.email,p.phone,p.location)}</div>
@@ -197,15 +213,19 @@ function cvBody(c,mode) {
 }
 function resume(c) {
   return heading(c,'resume','Curriculum vitae','Résumé',c.profile.role)
-    + `<div class="ac-switch" role="group" aria-label="Résumé format">
-      ${Object.entries(cvModes).map(([key,[name]])=>`<button type="button" data-mode="${key}" aria-pressed="${key==='professional'}" aria-controls="ac-document">${name}</button>`).join('')}</div>
-      <div id="ac-document">${cvBody(c,'professional')}</div>` + actions(route(c,'education','Education'),route(c,'contact','Contact'));
+    + `<div id="ac-document">${cvBody(c,'professional')}</div>` + actions(route(c,'education','Education'),route(c,'contact','Contact'));
 }
 
 function contact(c) {
   const p = c.profile, copy=c.copy||{};
   const fields = [['Preferred contact',p.preferredContact],['Contact hours',p.contactHours],['Work preference',p.workPreference],
     ['Locations',p.workLocations],['Open to',c.site.availabilityEnabled!==false && p.opportunities]].filter(([,value])=>value);
+  // The owner can move questions up in Studio to feature them on Contact.
+  const questions=items(c,'faqs');
+  const question=x=>`<details><summary>${esc(x.title)}</summary>${para(x.description)}</details>`;
+  const faqs=questions.slice(0,6).map(question).join('')+(questions.length>6
+    ? `<details class="ac-more"><summary>More questions (${questions.length-6})</summary>
+       ${questions.slice(6).map(question).join('')}</details>` : '');
   const phone = (p.phone || '').replace(/[^+\d]/g,'');
   const form = c.site.contact ? `<form id="contact-form" class="ac-form">
     <label>${esc(copy.contactName||'Name')}<input name="name" autocomplete="name" maxlength="100" required></label>
@@ -218,18 +238,19 @@ function contact(c) {
     <p class="form-status" role="status"></p><small>${esc(copy.contactPrivacy||'Your details are used to reply to your message.')}</small></form>`
     : `<p>${esc(copy.contactDisabled || 'The contact form is closed.')}</p>`;
   const availability=c.site.availabilityEnabled===false?'':p.availability;
-  return heading(c,'contact','Correspondence','Contact','') +
+  return heading(c,'contact','Correspondence','Contact','For internships, project enquiries and research collaboration.') +
     `<section class="ac-contact"><div><h2>${esc(p.name)}</h2>
       <div class="ac-location">${esc(p.location)} <time data-clock></time></div>
       ${para(availability)}
       ${p.email?`<a class="ac-address" href="mailto:${esc(p.email)}">${esc(p.email)}</a>`:''}
       ${phone?`<a class="ac-address" href="tel:${esc(phone)}">${esc(p.phone)}</a>`:''}
-      ${actions(external(p.meetingUrl,'Schedule a meeting','button primary'),'<button type="button" class="ac-link" data-vcard>Save contact ↓</button>',qr('/contact','contact page'))}
-      <dl>${fields.map(([key,value])=>`<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
-      ${actions(external(p.github,'GitHub','ac-link'),external(p.linkedin,'LinkedIn','ac-link'),
+      ${actions(external(p.meetingUrl,'Schedule a meeting','button primary'),
+        external(p.github,'GitHub','ac-link'),external(p.linkedin,'LinkedIn','ac-link'),
         ...(c.site.socials||[]).map(x=>external(x.url,x.label,'ac-link')))}
-    </div>${form}</section>` + group(copy.faqHeading || 'Frequently asked questions',items(c,'faqs').map(x=>
-      `<details><summary>${esc(x.title)}</summary>${para(x.description)}</details>`).join(''));
+      ${fields.length?`<details class="ac-contact-info"><summary>Contact preferences</summary>
+        <dl>${fields.map(([key,value])=>`<dt>${esc(key)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>
+      </details>`:''}
+    </div>${form}</section>` + group(copy.faqHeading || 'Frequently asked questions',faqs);
 }
 
 export function academicPage(path,c) {
@@ -238,20 +259,6 @@ export function academicPage(path,c) {
   if (!Object.hasOwn(pages,key) || !visible(c,key) || (key==='research' && !researchOn(c))
     || (key==='software' && c.site.softwareEnabled!==true)) return '';
   return `<div class="ac wrap" data-ac-page="${key}">${pages[key](c)}</div>`;
-}
-
-function saveContact(p) {
-  // Strip line breaks before escaping vCard delimiters, including in web addresses.
-  const clean = value => String(value).replace(/[\r\n\0]/g,' ').replace(/[\\,;]/g,'\\$&');
-  const fields = [['FN',p.name],['TEL;TYPE=CELL',p.phone],['EMAIL',p.email],
-    ['TITLE',p.role],['URL',location.origin],['URL',safeURL(p.linkedin)&&p.linkedin]];
-  const data = ['BEGIN:VCARD','VERSION:3.0','N:;'+clean(p.name)+';;;',
-    ...fields.filter(([,value])=>value).map(([field,value])=>field+':'+clean(value)),'END:VCARD',''].join('\r\n');
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([data],{type:'text/vcard;charset=utf-8'}));
-  a.download='contact.vcf';
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 
 function mountGallery(el,signal) {
@@ -328,14 +335,17 @@ export function mountAcademic(root,c,cleanup) {
   const doc=el.querySelector('#ac-document');
   function chooseMode(mode) {
     if(!doc || !Object.hasOwn(cvModes,mode)) return;
-    for(const b of el.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+    const keepOpen=doc.querySelector('.ac-formats')?.open;
     doc.innerHTML=cvBody(c,mode);
+    if(keepOpen) {
+      doc.querySelector('.ac-formats').open=true;
+      doc.querySelector('[data-mode][aria-pressed="true"]').focus({preventScroll:true});
+    }
   }
   if(doc) chooseMode(new URLSearchParams(location.search).get('type'));
   el.addEventListener('click',e=>{
     const b=e.target.closest('button');
     if(!b) return;
-    if(b.hasAttribute('data-vcard')) saveContact(c.profile);
     if(b.dataset.mode) chooseMode(b.dataset.mode);
     if(b.hasAttribute('data-print')) {
       const target=b.closest('.ac-note')||doc?.querySelector('.ac-cv');

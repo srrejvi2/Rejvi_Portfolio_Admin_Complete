@@ -50,3 +50,8 @@
  body.admin-body:has(.ai-report) :is(.admin-shell,.admin-main,.panel,[data-output]) {display:block;margin:0;padding:0;border:0;box-shadow:none;min-height:0}
  .ai-report table {break-inside:avoid}
 }
+
+.ai-studio .ai-group summary small{display:block;margin:0 0 0 17px;padding-top:3px;font-size:.8rem}
+.ai-studio .ai-choice .button[data-go]{margin-inline-start:auto}
+.ai-master .toggle-row+.toggle-row{padding-top:12px}
+@media(max-width:540px){.ai-studio .ai-choice .button[data-go]{flex-basis:100%}}

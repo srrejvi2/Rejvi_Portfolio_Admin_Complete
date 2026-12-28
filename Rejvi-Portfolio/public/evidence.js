@@ -1,6 +1,7 @@
 // Retrieval and navigation stay independent of model output. Only the public catalogue
 // can supply a destination. The UI asks the visitor before following an action.
 import {available} from './catalog.js';
+import {articleBodyForReading} from './editorial.js';
 import {matchDescription} from './workbench.js';
 
 const plain = x => String(x ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
@@ -263,8 +264,8 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
     const preferRSS=/\brss\b|আরএসএস/.test(q)&&!/\b(?:email|feedrabbit)\b|ইমেইল|ইমেল/.test(q);
     const instructions=t('Open Articles, choose Follow via RSS and copy the feed URL. Paste it into your feed reader to follow future posts.',
       'Articles পেজে Follow via RSS চাপুন। Copy URL দিয়ে লিংকটি কপি করে আপনার RSS রিডারে যোগ করুন। এরপর নতুন লেখা সেখানে দেখতে পাবেন।');
-    const viaEmail=t('For new articles by email, choose Get articles by email and confirm your subscription on Feedrabbit. Join list is a separate announcement list. It does not subscribe you to Feedrabbit.',
-      'নতুন লেখা ইমেইলে পেতে Get articles by email বেছে Feedrabbit-এ সাবস্ক্রিপশন নিশ্চিত করুন। Join list ভবিষ্যৎ ঘোষণার জন্য আলাদা তালিকা। শুধু সেখানে নাম দিলে নতুন লেখা ইমেইলে আসবে না।');
+    const viaEmail=t('Choose Get articles by email on the Articles page and confirm your subscription on Feedrabbit. If you joined the earlier announcement list, you still need to subscribe on Feedrabbit.',
+      'Articles পেজে Get articles by email বেছে Feedrabbit-এ সাবস্ক্রিপশন নিশ্চিত করুন। আগের ঘোষণার তালিকায় নাম থাকলেও নতুন লেখা পেতে Feedrabbit-এ আলাদা করে সাবস্ক্রাইব করতে হবে।');
     return data(preferRSS?'RSS':t('Article updates','নতুন লেখার আপডেট'),rows(preferRSS?instructions:viaEmail,preferRSS?viaEmail:instructions),[rss,email],more,preferRSS?rss:email||rss,'',true);
   }
   const howPixel=/\b(?:how (?:does |do )?(?:pixel|this (?:ai|assistant|chatbot)|the ai (?:assistant )?(?:on|in) (?:this|the) (?:site|website|portfolio)) (?:work|works|answer)|how do you answer)\b|পিক্সেল (?:কীভাবে|কিভাবে)|কীভাবে উত্তর দাও/.test(q);
@@ -278,7 +279,7 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
     const lab=enabled(23)&&enabled(7)&&work&&route('home')==='/'&&site.demosEnabled!==false&&c.sections?.some(x=>x.id==='projects'&&x.visible);
     const summary=rows(join(p.name,p.role),p.intro,
       work&&projects.length&&join(t('Published projects','প্রকাশিত প্রজেক্ট'),projects.length,projects.slice(0,3).map(x=>x.title)),
-      lab&&t('Try the Engineering lab for interactive examples of message routing, file transfer and sorting.','Engineering lab-এ মেসেজ আদান-প্রদান, ফাইল ট্রান্সফার ও সাজানোর অ্যালগরিদমের ডেমো চালিয়ে দেখতে পারেন।'),
+      lab&&t('Try the Engineering lab to see how messages travel between devices or how a file transfer works.','Engineering lab-এ এক ডিভাইস থেকে অন্যটিতে মেসেজ কীভাবে যায় বা ফাইল ট্রান্সফার কীভাবে কাজ করে তা দেখতে পারেন।'),
       enabled(15)&&education(degrees.slice(0,1)),enabled(14)&&studies.map(s=>join(s.title,s.status)),
       journal.length&&join(t('Articles','নিবন্ধ'),journal.length,journal[0].title),
       enabled(17)&&resume&&t('The résumé page offers professional, academic and ATS formats.','Résumé পেজে পেশাগত, একাডেমিক ও ATS সিভি পাবেন।'));
@@ -389,14 +390,21 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
   // executing a model-supplied URL, JavaScript expression or selector.
   const wantsTool=/\blab\b|ল্যাব/.test(q)||/\b(3d|benchmark|simulator|simulation|playground|demo|simulasi)\b|ডেমো|সিমুলেটর|বেঞ্চমার্ক|डेमो|सिम्युलेटर/.test(q)||
     (nav&&/\b(architecture|walkthrough|evolution|decision log|api|mesh routing|lab|device|code|research experiment)\b/.test(q));
+  // Older bookmarks may refer to experiments that are no longer listed.
+  // Never interpret a request for a retired demo as a project's 3D preview.
+  if((nav||wantsTool||/\b(?:show|find|where)\b/.test(q))&&/\b(?:sorting|fourier pen|terminal|ascii portrait)\b|সর্টিং|ফুরিয়ার|টার্মিনাল/.test(q)){
+    if(!enabled(23)||!enabled(7))return blocked();
+    if(!work||route('home')!=='/'||site.demosEnabled===false||!c.sections?.some(x=>x.id==='projects'&&x.visible))return miss();
+    const other=source('Engineering lab','/#lab');
+    return data(other.title,t('That tool is no longer listed. You can still try mesh routing or file transfer in the Engineering lab.',
+      'এই টুলটি এখন তালিকায় নেই। Engineering lab-এ মেশ রাউটিং বা ফাইল ট্রান্সফার ডেমো দেখতে পারেন।'),[],more,other,'',true);
+  }
   if(wantsTool){
     if(!enabled(23)||!enabled(7))return blocked();
     const lab=!!work&&route('home')==='/'&&site.demosEnabled!==false&&c.sections?.some(x=>x.id==='projects'&&x.visible===true);
     const labTool=[
       ['benchmark','Performance benchmark',/\bbenchmark\b|বেঞ্চমার্ক/,adv('benchmark')],
       ['api','API playground',/\b(api|playground)\b/,adv('apiPlayground')],
-      ['sort','Sorting',/\bsort(ing)?\b/,true],
-      ['pen','Fourier pen',/\b(fourier|pen)\b/,true],
       ['transfer','File transfer',/\b(file transfer|p2p|transfer)\b/,true],
       ['mesh','Mesh routing',/\b(mesh|bluetooth)\b|মেশ|ব্লুটুথ/,true]
     ].find(([, ,pattern])=>pattern.test(q));
@@ -543,7 +551,7 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
     if(summary||directStory&&!nav||detailRequest&&stories.length){
       if(!enabled(24))return blocked();
       const detail=await read('/api/articles/'+story.slug);
-      const body=detail?.slug===story.slug&&(!detail.status||detail.status==='published')?detail.body:'';
+      const body=detail?.slug===story.slug&&(!detail.status||detail.status==='published')?articleBodyForReading(detail):'';
       const fragments=excerpts(body,q);
       const lead=fragments.length?t('Key passages','মূল বক্তব্য','Petikan utama','मुख्य अंश'):
         t('Published excerpt','প্রকাশিত সারাংশ','Petikan yang diterbitkan','प्रकाशित अंश');
@@ -685,11 +693,13 @@ export async function plan({question,history=[],priorSubject,pageSubject,content
     const x=focus;
     return data(x.title,rows(join(x.category,x.version),x.description,x.stack),[asLink(x)],technicalFollow(x),null,projectEvidence(x));
   }
-  if(about&&p.internship&&/\b(internship|industrial training)\b|ইন্টার্নশিপ|ইন্ডাস্ট্রিয়াল ট্রেনিং/.test(q)&&!/\b(available|seeking|hiring|opportunities)\b/.test(q))return data(t('Industrial training','ইন্ডাস্ট্রিয়াল ট্রেনিং','Latihan industri','औद्योगिक प्रशिक्षण'),p.internship,[about],more);
+  const training=p.internship==='Industrial training concludes on November 20, 2026.'
+    ? t('Industrial training was completed on 20 November 2026.','২০ নভেম্বর ২০২৬ তারিখে ইন্ডাস্ট্রিয়াল ট্রেনিং সম্পন্ন হয়েছে।') : p.internship;
+  if(about&&training&&/\b(internship|industrial training)\b|ইন্টার্নশিপ|ইন্ডাস্ট্রিয়াল ট্রেনিং/.test(q)&&!/\b(available|seeking|hiring|opportunities)\b/.test(q))return data(t('Industrial training','ইন্ডাস্ট্রিয়াল ট্রেনিং','Latihan industri','औद्योगिक प्रशिक्षण'),training,[source('Experience',edition('experience')),about],more);
   if(topic('availability')&&hasWork)return data(t('Availability','কাজের সুযোগ','Ketersediaan','उपलब्धता'),rows(p.availability,p.workLocations,p.opportunities),[contact],more);
   if(topic('experience')&&!jobs.length){
     if(!about||!p.internship)return miss();
-    return data(t('Training and project work','প্রশিক্ষণ ও প্রজেক্ট'),rows(p.internship,ordered.slice(0,3).map(x=>join(x.title,x.role,x.description))),[about,workLink],more,null,'',false,{kind:'experience',id:''});
+    return data(t('Training and project work','প্রশিক্ষণ ও প্রজেক্ট'),rows(training,ordered.slice(0,2).map(x=>join(x.title,x.role,x.description))),[source('Experience',edition('experience')),about,workLink],more,null,'',false,{kind:'experience',id:''});
   }
   if(topic('experience')&&jobs.length)return data(t('Experience','অভিজ্ঞতা','Pengalaman','अनुभव'),rows(education(jobs)),[source('Experience',edition('experience'))],more);
   if((topic('skills')||roleSkills)&&skillLink){
