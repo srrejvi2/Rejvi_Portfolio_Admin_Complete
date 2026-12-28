@@ -2,7 +2,7 @@ import {servePixelAsset} from './pixel-assets.mjs';
 import {journalFor,hybridStatus,publicMedia} from './pixel-store.mjs';
 import {articleBodyForReading} from './public/editorial.js';
 import {getGitHub} from './github.mjs';
-import {resetAnswers,eligible,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
+import {resetAnswers,guideInfo,cloudAnswer,guideAddress} from './guide-provider.mjs';
 import {throttle} from './security.mjs';
 import {metadata,sitemap} from './publication.mjs';
 import {forReaders,available,editions,ownerLabel,ownerText} from './public/catalog.js';
@@ -63,7 +63,7 @@ async function translateMany(texts,lang){
 
 function limit(key,max,ms){const now=Date.now();db.prepare('DELETE FROM limits WHERE expires<?').run(now);const r=db.prepare('SELECT * FROM limits WHERE key=?').get(key);if(r&&r.count>=max)fail(429,'Too many attempts. Please try again later.');if(r)db.prepare('UPDATE limits SET count=count+1 WHERE key=?').run(key);else db.prepare('INSERT INTO limits VALUES(?,1,?)').run(key,now+ms);}
 async function body(req,path){
- const max=path==='/api/guide'?12*1024:['/api/login','/api/visit','/api/metrics','/api/admin/account','/api/admin/password'].includes(path)||path.startsWith('/api/admin/security/')?4096:
+ const max=path==='/api/admin/pixel-draft'?12*1024:['/api/login','/api/visit','/api/metrics','/api/admin/account','/api/admin/password'].includes(path)||path.startsWith('/api/admin/security/')?4096:
   path.startsWith('/api/admin/')?4*1024*1024:path==='/api/translate'?300*1024:48*1024;
  if(Number(req.headers['content-length'])>max)fail(413,'Request too large.');
  const chunks=[];
@@ -118,6 +118,8 @@ const server=http.createServer({
  // entering the storage queue. Check again inside the committed draft.
  if(admin||pixelLibrary)verifySession(getSession(token),req,mutation);
  if(pixelLibrary)return await servePixelAsset(req,res,path);
+ // Old cached clients must never forward a visitor question to a provider.
+ if(path==='/api/guide')fail(410,'Reload the portfolio for automatic answers.');
  release=reserve(path,mutation,ip,token);
  const parsed=mutation?await body(req,path):undefined;
  const readBody=async()=>parsed;
@@ -175,7 +177,10 @@ ${items.join('\n')}
    return res.end(req.method==='HEAD'?undefined:value);
  }
  if(path==='/api/health'&&req.method==='GET')return send(200,{ok:true});
- if(path==='/api/guide'&&req.method==='POST'){
+ if(path==='/api/admin/pixel-draft'&&req.method==='POST'){
+  // Studio-only drafting. Validate the session and CSRF again after reading
+  // the body. The provider separately reserves quota in a short write.
+  verifySession(session,req,true);
   const cancel=new AbortController();
   res.once('close',()=>cancel.abort());
   return send(200,await cloudAnswer({content:forReaders(getContent()),body:parsed,ip,geoIp:guideAddress(req.headers,ip),throttle,db,limit,withStorageRequest,getContent,signal:cancel.signal}));
@@ -185,7 +190,7 @@ ${items.join('\n')}
  if(path==='/api/content'&&req.method==='GET'){
    const raw=getContent();
    const c=forReaders(raw,raw.pixelNotes?.length?journalFor(raw,db):[]);
-   c.site.guideCloud=Boolean(c.site.guideCloud&&eligible(guideAddress(req.headers,ip)));
+   c.site.guideCloud=false; // The saved provider preference is private to Studio.
    c.site.guideLocal=false;
    // Never block portfolio views on third-party activity. The same in-flight
    // lookup services all readers and the dedicated GitHub page.
@@ -333,7 +338,7 @@ html[data-visitor-theme="light"]{color-scheme:light;--bg:#ffffff;--ink:#182034;-
  const bytes=await readFile(file);const types={'.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.pdf':'application/pdf','.txt':'text/plain','.woff2':'font/woff2'};
  const headers={'Content-Type':types[extname(file)]||'application/octet-stream','Cache-Control':path==='/admin'||path==='/admin/'?'no-store':'no-cache'};if(extname(file)==='.pdf')headers['Content-Disposition']=(new URL(req.url,'http://localhost').searchParams.get('view')==='1'?'inline':'attachment')+'; filename="'+path.split('/').pop().replace(/[^a-zA-Z0-9_.-]/g,'_')+'"';res.writeHead(200,headers);res.end(req.method==='HEAD'?undefined:bytes);
  };
- const mutates=path.startsWith('/api/')&&!['/api/guide','/api/translate','/api/visit','/api/metrics'].includes(path)&&(mutation||path.startsWith('/api/admin/'));
+ const mutates=path.startsWith('/api/')&&!['/api/admin/pixel-draft','/api/translate','/api/visit','/api/metrics'].includes(path)&&(mutation||path.startsWith('/api/admin/'));
  await withStorageRequest(mutates,route);
  finish();
  }catch(e){

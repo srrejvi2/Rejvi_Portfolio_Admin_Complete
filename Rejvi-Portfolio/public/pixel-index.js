@@ -3,7 +3,7 @@
 // weights, remote dependencies, private data or instructions from visitors.
 import {visibleNotes} from './pixel-config.js';
 import {available,ownerText} from './catalog.js';
-import {plan,restrictedQuestion,locale} from './evidence.js?v=29';
+import {plan,restrictedQuestion,locale} from './evidence.js?v=31';
 
 const clean=s=>String(s??'').normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu,'').replace(/[^\p{L}\p{M}\p{N}+#]+/gu,' ').trim();
 const ignored=new Set(clean('with does again could help need want like give show should there other where here ei diye somporke your read only made using ways this some interested those works work website what without hi hey hello কোথায় কিছু করতে চাই করে সম্পর্কে কে আমি বিস্তারিত আমাকে কি কোনো একটা তুমি কোনো তার the any i we who what why which hi hey is are you your yours he his him it for from to me can would do does how did my please show on that this some could explain give a an of in and about more there tell site website page portfolio developer rejvi samiur rahaman ki ke er amar eita ache ta bolo bolen tumi apni koren kore koro jante chai kibhabe ei tar eta je এই এটা তার কী কি কেন কোন কে বলুন বলো আমাকে করব করে কিভাবে কীভাবে রিজভী রিজভীর সামিউর রহমান তিনি সম্পর্কে সাইট ওয়েবসাইট পোর্টফোলিও একটি জানতে চাই আর এখানে আমি তুমি আছে বলবেন the apa ini dan dengan saya dia yang siapa है क्या आप कैसे का की के लिए').split(' '));
@@ -109,12 +109,14 @@ export function knowledge(c,articles){
  return index;
 }
 const visual=/\b(?:screenshots?|diagrams?|pictures?|photos?|images?|gallery|illustrations?)\b|ছবি|স্ক্রিনশট|ডায়াগ্রাম|চিত্র/iu;
+// Storing attachments and describing a screenshot are different questions.
+const visualQuery=q=>visual.test(q)&&!/(?:\b(?:stor(?:e[ds]?|ing|age)|sav(?:e[ds]?|ing)|database|attachments?)\b|কোথায় রাখে|কোথায় থাকে|স্টোরেজ|সংরক্ষ|সেভ|ছবি.{0,35}রাখ)/iu.test(clean(q));
 function rank(index,question,lang,source,onlyNotes=false){
  const {docs,df,mean,semantic}=index;
  const q=clean(question);
  const wanted=[...new Set(searchTerms(q,semantic))].slice(0,22);
  const exact=t=>t.length>=3&&(' '+q+' ').includes(' '+t+' ');
- const screen=visual.test(q);
+ const screen=visualQuery(q);
  const boost=index.fts?.(wanted)||new Set();
  const list=[];
  for(const {row:r,tf,length,title,i} of docs){
@@ -164,7 +166,7 @@ export function replyLanguage(site){
 }
 export async function hybridPlan(input,index){
  const {content:c,question,articles=[],pageSubject,priorSubject,enabled=()=>true}=input;
- const site=c.site,screen=visual.test(question),preferredLanguage=replyLanguage(site);
+ const site=c.site,screen=visualQuery(question),preferredLanguage=replyLanguage(site);
  const ask=q=>plan({...input,question:q,preferredLanguage});
  const base=await ask(question);
  if(base.scopeRejected||restrictedQuestion(question)||(!enabled(2)&&locale(question,site)!=='en')||!enabled(4)||!enabled(25)||!site.guideMaster||!site.assistantEnabled||site.maintenance||site.pixelSearch===false)return base;

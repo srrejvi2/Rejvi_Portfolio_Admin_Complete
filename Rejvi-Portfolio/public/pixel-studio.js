@@ -38,7 +38,7 @@ export function paintHealth(node,info,provider){
  view.innerHTML=`<p><strong>${status}</strong> · ${count(h.indexed)} entries</p>
   <p>${esc(provider)}</p>
   <dl class="ai-engine-stats">${metrics.map(([label,n])=>`<div><dt>${label}</dt><dd>${count(n)}</dd></div>`).join('')}</dl>
-  <small>Server activity since restart. Answers generated entirely on the device are excluded.${lastStatus?' Latest result · '+esc(lastStatus)+(time?' · '+esc(time):''):''}</small>`;
+  <small>Studio draft requests since restart. Visitor questions stay on the device.${lastStatus?' Latest result · '+esc(lastStatus)+(time?' · '+esc(time):''):''}</small>`;
 }
 
 // Request only a reviewed source attachment. The server separately checks
@@ -66,7 +66,7 @@ export function mountKnowledge(node,{site,content,articles=[],changed,api}){
   node.innerHTML='<p>Reload Studio to open the knowledge base.</p>';
   return {close(){},refresh(){}};
  }
- let disposed=false,reading=false;
+ let disposed=false,reading=false,updateDraftControls;
  const notes=()=>content.pixelNotes||[];
  const get=selector=>node.querySelector(selector);
  node.innerHTML=`<section class="panel">
@@ -90,7 +90,7 @@ export function mountKnowledge(node,{site,content,articles=[],changed,api}){
  function edit(id){
   const item=notes().find(r=>r.id===id);
   editor.hidden=!item;
-  if(!item){editor.replaceChildren();return;}
+  if(!item){updateDraftControls=null;editor.replaceChildren();return;}
   const pages=sources();
   const page=pages.find(p=>p.source===item.source);
   const pageOptions=pages.map(p=>[p.source,p.title+' · '+p.source]);
@@ -123,6 +123,17 @@ export function mountKnowledge(node,{site,content,articles=[],changed,api}){
     ${action('Append to answer','append')}
    </div>
    </details>
+   <details class="ai-import" data-draft-tool hidden>
+    <summary>Prepare an answer with Gemini</summary>
+    <p>Use the question above to request a draft based on saved public information. Only selected public text and matching terms go to Gemini. Don’t include private details. Check the draft against your chosen source before approving it.</p>
+    <label class="toggle-row"><span>I’m an adult and agree to use Gemini for this draft.</span><input type="checkbox" data-draft-permission></label>
+    <div class="ai-action">${action('Prepare draft','draft')}</div>
+    <small role="status" data-draft-status></small>
+    <div data-draft-preview hidden>
+     <label>Suggested answer<textarea data-suggestion rows="5" maxlength="3200"></textarea></label>
+     ${action('Append to draft','use-draft')}
+    </div>
+   </details>
    <label>Public answer<textarea data-note="text" rows="6" maxlength="3200" placeholder="Write the answer in the chosen language.">${esc(item.text)}</textarea>
    <small>Up to 3,200 characters. Omit private details, IDs, web addresses and instructions.</small></label>
    <label class="toggle-row"><span>Approved for public replies</span><input type="checkbox" data-note="published" ${item.published?'checked':''}></label>
@@ -134,7 +145,50 @@ export function mountKnowledge(node,{site,content,articles=[],changed,api}){
   const file=get('[data-pixel-file]'),read=get('[data-pixel-read]'),preview=get('[data-pixel-preview]');
   const result=get('[data-pixel-result]');
   const active=()=>!disposed&&review.isConnected;
+  const tool=get('[data-draft-tool]'),generate=get('[data-pixel-draft]');
+  const permission=get('[data-draft-permission]'),status=get('[data-draft-status]');
+  const suggestion=get('[data-suggestion]'),sample=get('[data-draft-preview]');
+  let revision=0,pending=false;
+  function draftControls(){
+   tool.hidden=!available||item.kind!=='skill'||site.guideCloud!==true||!site.guideMaster||!site.assistantEnabled||site.guide01===false;
+   generate.disabled=tool.hidden||pending||!item.title.trim()||!permission.checked;
+  }
+  permission.oninput=draftControls;
+  updateDraftControls=draftControls;
+  generate.onclick=async()=>{
+   draftControls();
+   if(!active()||generate.disabled)return;
+   const requested=revision;
+   const match=/^\/(projects|articles)\/([\w-]+)$/.exec(item.source);
+   const pageSubject=match?{kind:match[1]==='projects'?'project':'article',id:match[2]}:undefined;
+   const question=item.title.trim(),approved=permission.checked;
+   pending=true;permission.checked=false;sample.hidden=true;
+   status.textContent='Preparing a private draft…';draftControls();
+   try{
+    const reply=await api('admin/pixel-draft','POST',{question,pageSubject,adult:approved,consent:approved});
+    if(!active()||requested!==revision)return;
+    if(!reply?.answer||reply.groundedOnly)throw Error();
+    suggestion.value=reply.answer;
+    sample.hidden=false;
+    status.textContent='Review the suggestion. Your existing answer has not changed.';
+   }catch{
+    if(active()&&requested===revision)status.textContent='No draft available. Check the published information and Studio quota or write the answer below.';
+   }finally{
+    pending=false;
+    if(active())draftControls();
+   }
+  };
+  get('[data-pixel-use-draft]').onclick=()=>{
+   if(sample.hidden||tool.hidden||!active()||!suggestion.value.trim())return;
+   const value=[item.text,suggestion.value.trim()].filter(Boolean).join('\n');
+   if(value.length>3200){status.textContent='Shorten the suggestion before adding it.';return;}
+   field('text').value=value;commit('text',value);
+   sample.hidden=true;suggestion.value='';
+   status.textContent='Added to the private draft. Review before approving.';
+   field('text').focus();
+  };
   function updateState(){
+   draftControls();
    const ready=available&&item.title.trim()&&item.text.trim();
    const publicAfterSave=item.published&&visibleNotes(content,articles).some(r=>r.id===item.id);
    const message=!available?'The original source or linked file is unavailable. Select a visible source before approving.':
@@ -149,6 +203,9 @@ export function mountKnowledge(node,{site,content,articles=[],changed,api}){
   }
   function commit(key,value){
    if(value===item[key])return;
+   if(['title','lang','kind','source','asset'].includes(key)){
+    revision++;sample.hidden=true;suggestion.value='';permission.checked=false;status.textContent='';
+   }
    item[key]=value;
    if(key!=='published')item.published=false;
    if(key==='source')item.asset='';
@@ -235,6 +292,7 @@ export function mountKnowledge(node,{site,content,articles=[],changed,api}){
  function refresh(){
   const id=picker.value;
   list(id);
+  if(field('title'))updateDraftControls?.();
   if(!id||id!==picker.value||!field('published')||editor.hidden)edit(picker.value);
   else if(field('published').checked){
    const shown=visibleNotes(content,articles).some(r=>r.id===id);

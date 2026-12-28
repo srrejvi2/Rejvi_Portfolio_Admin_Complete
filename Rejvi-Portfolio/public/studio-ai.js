@@ -354,21 +354,21 @@ export function mountStudio(view,{site,content,articles,api,changed,go,check,pan
  <summary>Advanced controls</summary>
  <p>Pixel answers visitor questions using published portfolio information. Private Studio reviews stay separate from the chat.</p>
  <div class="admin-columns">
- <div>${check('Use Gemini for online answers','guideCloud',site.guideCloud===true)}
- <small>Visitors can ask directly. Switch 28 keeps the portfolio guide available if the AI service is busy.</small>
+ <div>${check('Allow Gemini drafts in Studio','guideCloud',site.guideCloud===true)}
+ <small>Only Studio can request a draft. Visitors get automatic replies on their own device.</small>
  <p data-quota role="status">Checking the configured service…</p>
  ${button('Refresh usage','data-refresh-quota')}</div>
  <div>${select('Answer style','guideStyle',site.guideStyle||'balanced',[['balanced','Balanced'],['concise','Concise'],['technical','Technical']])}
- <div class="field-grid">${limit('guideDaily','Daily AI requests',100,1000)}
+ <div class="field-grid">${limit('guideDaily','Daily draft requests',100,1000)}
  ${limit('guideRate','Per client per minute',6,20)}</div>
- <small>These limits apply across the portfolio. The provider may have a lower allowance.</small></div>
+ <small>These limits apply to manual drafts. Visitor questions use no API quota.</small></div>
  </div></details>`;
  view.innerHTML=`<div class="ai-studio">
  <section class="panel ai-master">
  ${check('Show the visitor guide','assistantEnabled',site.assistantEnabled!==false)}
  ${check('Enable AI features','guideMaster',master())}
  <p data-status role="status"></p>
- <p>Use Save website to apply changes. Open Advanced controls to set the daily limit for online answers.</p>
+ <p>Use Save website to apply changes. Use Knowledge to prepare and review answers.</p>
  </section>
  <div class="ai-choice" role="group" aria-label="AI Control Center views">
  ${button('Feature switches','data-ai-view="settings" aria-pressed="true"')}
@@ -421,7 +421,7 @@ export function mountStudio(view,{site,content,articles,api,changed,go,check,pan
   const selected=names.filter((_,i)=>enabled(i+1)).length;
   const guide=site.assistantEnabled===false?'The visitor guide is hidden.':
     !master()||!enabled(1)?'The portfolio guide remains available from the menu.':
-    site.guideCloud===true?'Pixel uses published portfolio information.':'Online AI is off. Pixel can use the local guide.';
+    'Pixel answers automatically from published information. No visitor selection is needed.';
   get('[data-status]').textContent=`${master()?selected+' of 36 selected.':'AI features are paused. Your selections are kept.'} ${guide}`;
   let i=0;
   guideGroups.forEach(([,items],n)=>{
