@@ -1,3 +1,4 @@
+import {pixelFlags} from './public/pixel-config.js';
 import {portfolioProjects} from './showcase.mjs';
 import {academicDefaults} from './academic.mjs';
 // Runtime defaults leave the stored profile untouched until an owner saves the Studio.
@@ -14,7 +15,7 @@ export const guideFlags={
 };
 export const guideDefaults={...guideFlags,guideDaily:100,guideRate:6,guideStyle:'balanced'};
 export const defaults={
- ...academicDefaults,software:[],assistant:[],
+ ...academicDefaults,software:[],assistant:[],pixelNotes:[],
  site:{...toolDefaults,uiStyle:'classic',verification:'',researchEnabled:true,softwareEnabled:true,assistantEnabled:true,terminalEnabled:true,githubEnabled:true,demosEnabled:true,comparisonEnabled:true,skillsEnabled:true,motionEnabled:true,analyticsEnabled:true,modesEnabled:true,availabilityEnabled:true,brand:'rejvi',title:'Samiur Rahaman Rejvi — Developer & AI Builder',description:'Full-stack projects, AI automation, and notes from a curious computer science student.',footer:'Made with curiosity. Built with care.',accent:'blue',theme:'cloud',font:'sans',corners:'soft',animations:true,swipe:true,comments:true,reactions:true,contact:true,visitorTheme:true,translate:true,maintenance:false,maintenanceTitle:'We’re making something better.',maintenanceMessage:'The portfolio is temporarily in maintenance mode while I publish improvements. Please check back soon.',maintenanceNote:'Thanks for your patience — Samiur Rahaman Rejvi',pet:true,petType:'cat',petName:'Pixel',petMessages:'Hi! Welcome to Rejvi’s portfolio.\nTake your time — I’ll be around.\nFound something interesting? Click me!\nThanks for visiting. ✨',petInterval:'38',logo:'/brand/SR_Rejvi_logo.png',loaderLogo:'/brand/SR_Rejvi_logo.png',favicon:'/favicon.png',brandingVersion:'sr-brand-v2',socials:[{label:'WhatsApp',url:'https://wa.me/601136121380'},{label:'Facebook',url:'https://www.facebook.com/srrejvi2002/'},{label:'Instagram',url:'https://www.instagram.com/srrejvi2002/'},{label:'X',url:'https://x.com/samiur2002'},{label:'Portfolio',url:'https://www.srrejvi.com'}]},
  pages:[{id:'home',slug:'',label:'Home',title:'',subtitle:'',visible:true},{id:'about',slug:'about',label:'About',title:'Curiosity is my starting point.',subtitle:'The person, the principles, and the journey behind the code.',visible:true},{id:'work',slug:'work',label:'Work',title:'From a first idea to a working product.',subtitle:'A selection of full-stack projects and intelligent workflows.',visible:true},{id:'resume',slug:'resume',label:'Résumé',title:'Learning. Building. Moving forward.',subtitle:'My education, technical toolkit, and professional journey.',visible:true},{id:'articles',slug:'articles',label:'Articles',title:'Notes from a curious mind.',subtitle:'Thoughts on software, AI, and the things I learn along the way.',visible:true},{id:'contact',slug:'contact',label:'Contact',title:'Let’s make something useful.',subtitle:'Have a project, an opportunity, or a question? I’d love to hear about it.',visible:true}],
  sections:[{id:'hero',label:'Introduction',visible:true},{id:'projects',label:'Selected projects',visible:true},{id:'skills',label:'Technical toolkit',visible:true},{id:'about',label:'About preview',visible:true},{id:'services',label:'What I do',visible:true},{id:'articles',label:'Latest articles',visible:true},{id:'testimonials',label:'Testimonials',visible:true},{id:'cta',label:'Contact invitation',visible:true}],
@@ -26,7 +27,7 @@ export const defaults={
 };
 export function upgrade(c){
  const result={...structuredClone(defaults),...c};
- result.site={...defaults.site,...guideDefaults,...c.site};result.copy={...defaults.copy,...c.copy};
+ result.site={...defaults.site,...guideDefaults,...pixelFlags,pixelLanguage:'auto',...c.site};result.copy={...defaults.copy,...c.copy};
  // The original pre-contact template has empty contact fields and no
  // editor metadata. Only that template needs the original one-time defaults.
  const legacyTemplate=!c.profile?.contactVersion&&!Object.hasOwn(c.profile??{},'preferredContact')

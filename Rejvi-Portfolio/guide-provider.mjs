@@ -1,5 +1,7 @@
 // Pixel is a read-only editor of published excerpts. It has no actions or admin session.
-import {focusFor,searchPublished,orderFacts,selectedFacets,publicDetails,maskOwnerNames} from './pixel-focus.mjs';
+import {hybridPlan} from './public/pixel-index.js';
+import {buildIndex,countPixel,journalFor} from './pixel-store.mjs';
+import {focusFor,orderFacts,selectedFacets,publicDetails,maskOwnerNames} from './pixel-focus.mjs';
 import {forReaders,available,ownerText} from './public/catalog.js';
 import {isIP} from 'node:net';
 import {Reader} from 'mmdb-lib';
@@ -82,7 +84,22 @@ function visitorFeatures(c,enabled,articles){
   page('contact')&&c.site.contact&&'Contact — use the public contact form.'
  ].filter(Boolean).join('\n');
 }
-let active=0,confirmed=false;
+let active=0,confirmed=false,consecutive=0,cooldown=0;
+function pause(status){
+ if(++consecutive>=2)cooldown=Date.now()+(status===429?60000:20000);
+}
+// Do not accept invented dates, quantities, or a claimed award that does not
+// occur in the public source. A failed check leaves the local answer in place.
+const normalizeDigits=s=>s.normalize('NFKC').replace(/[০-৯]/g,x=>String(x.charCodeAt(0)-0x9e6)).replace(/[०-९]/g,x=>String(x.charCodeAt(0)-0x966));
+function supported(text,source){
+ const words=normalizeDigits(text);
+ const data=normalizeDigits(source);
+ const numbers=new Set(data.match(/\d+(?:\.\d+)?/g));
+ if((words.match(/\d+(?:\.\d+)?/g)||[]).some(n=>Number(n)>3&&!numbers.has(n)))return false;
+ return !(/\b(?:won|winner|awarded|published in|graduated)\b|পুরস্কার পে|জয়ী|স্নাতক সম্পন্ন/i.test(words)&&
+  !/award|winner|graduated|published in|পুরস্কার|প্রকাশিত|স্নাতক সম্পন্ন/i.test(data));
+}
+export function resetAnswers(){cache.clear();cooldown=consecutive=0;}
 const cache=new Map();
 function textForProvider(record,profile,restricted){
  // The planner returns material from public fields only, never arbitrary browser-supplied context.
@@ -100,10 +117,13 @@ function cacheAnswer(key,answer){
  cache.set(key,{answer,until:Date.now()+300000});
 }
 export async function cloudAnswer(options){
+ countPixel('requests');
  try{return await answerOnce(options);}
  catch(error){
   // Retry only a confirmed pre-write conflict, never a provider request,
   // quota denial, failed upload or ambiguous network failure.
+  if(error.status===429)countPixel('quotaHits');
+  if(error.status===422)countPixel('misses');
   if(error?.code!=='STORAGE_UNAVAILABLE'||error.snapshotReloaded!==true)throw error;
   options.signal?.throwIfAborted();
   const content=forReaders(options.getContent());
@@ -115,7 +135,7 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
  if(!allowCloud(site))fail(403,'Online answers are disabled.');
  if(body?.consent!==true||body.adult!==true||typeof body.question!=='string'||!body.question.trim()||body.question.length>2500)fail(400,'Confirmation and a short question are required.');
  if(!eligible(geoIp))fail(403,'Use the portfolio guide here.');
- if(active>=2)unavailable();
+ if(active>=2){countPixel('failures');unavailable();}
  if(!retry){
   throttle('guide:'+ip,site.guideRate,60000);
   throttle('guide-total',30,60000);
@@ -123,11 +143,10 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
  active++;
  try{
   const question=body.question.trim();
-  const {plan,restrictedQuestion}=await import('./public/evidence.js');
+  const {restrictedQuestion}=await import('./public/evidence.js');
   if(typeof restrictedQuestion!=='function'||restrictedQuestion(question)||sensitive(question.replace(/\bacademic credentials?\b/gi,'education')))fail(422,'Please ask about the published portfolio.');
-  const articles=content.pages.some(p=>p.id==='articles'&&p.visible)?
-    db.prepare("SELECT id,slug,title,excerpt,category,tags,cover,created,updated,published_at,comments FROM articles WHERE status='published' ORDER BY published_at DESC,id DESC").all():[];
-  const enabled=n=>site['guide'+String(n).padStart(2,'0')]===true;
+  const articles=journalFor(content,db);
+  const enabled=n=>(n!==3||site.pixelHistory!==false)&&site['guide'+String(n).padStart(2,'0')]===true;
   const readPublic=async path=>{
    if(path==='/api/github'&&site.githubEnabled)return getGitHub();
    const article=articles.find(a=>'/api/articles/'+a.slug===path);
@@ -146,29 +165,30 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
   // to fetch. Check the ID against the current public snapshot on every turn.
   let pageSubject;
   const here=body.pageSubject;
-  if(here&&typeof here.id==='string'&&/^[\w-]{1,180}$/.test(here.id)){
+  if(site.pixelPage!==false&&here&&typeof here.id==='string'&&/^[\w-]{1,180}$/.test(here.id)){
    const project=here.kind==='project'&&content.pages.some(p=>p.id==='work'&&p.visible)&&
      content.projects.some(p=>p.published===true&&p.id===here.id);
    const article=here.kind==='article'&&content.pages.some(p=>p.id==='articles'&&p.visible)&&
      articles.some(p=>p.slug===here.id);
    if(project||article)pageSubject={kind:here.kind,id:here.id};
   }
-  const planned=await plan({question,content,articles,enabled,history,priorSubject:priorTopic,pageSubject,signal,readPublic});
-  const result=planned.unmatched?searchPublished({content,question,articles,enabled,lang:planned.lang,restricted:restrictedQuestion}):planned;
+  const index=buildIndex(content,articles);
+  const result=await hybridPlan({question,content,articles,enabled,history,priorSubject:priorTopic,pageSubject,signal,readPublic},index);
+  if(result.unmatched)fail(422,'Ask about a published source.');
   if(!result||result.disabled||!result.context?.trim()||sensitive(result.title)||restrictedQuestion(result.title))fail(422,'Use a published portfolio topic.');
   const overview=enabled(4)&&['Explore the portfolio','পোর্টফোলিওতে যা আছে'].includes(result.title);
   const context=overview?visitorFeatures(content,enabled,articles):
     [result.context,publicDetails(content,result,enabled,articles)].filter(Boolean).join('\n');
   const evidence=textForProvider({context},content.profile,restrictedQuestion);
   if(!evidence)fail(422,'Please use the published portfolio for this topic.');
-  if(planned.unmatched)result.links=result.links.filter(x=>!sensitive(x.title)&&!restrictedQuestion(x.title));
+  if(result.retrieved)result.links=result.links.filter(x=>!sensitive(x.title)&&!restrictedQuestion(x.title));
   const language=({en:'English',bn:'Bengali',ms:'Malay',hi:'Hindi'})[result.lang]||'English';
   const focus=focusFor(question,evidence,site.guideStyle);
   const facets=selectedFacets(question,evidence);
   // Apply the local spelling only after screening the answer. Never put the
   // owner's identity in model instructions or change source destinations.
   const display=text=>ownerText(text,result.lang);
-  const reply=answer=>planned.unmatched
+  const reply=answer=>result.retrieved
     ?{answer:display(answer),title:display(result.title),links:result.links.map(x=>({...x,title:display(x.title)})),subject:result.subject}
     :{answer:display(answer)};
   const system='You are Pixel, a professional portfolio assistant. Answer about the portfolio in '+language+'. '+focus.depth+' '+focus.style+
@@ -182,11 +202,13 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
   const request=JSON.stringify({
    systemInstruction:{parts:[{text:system}]},
    contents:[{role:'user',parts:[{text:JSON.stringify({terms:focus.terms,evidence:orderFacts(evidence,focus.priority,facets.relevant)})}]}],
-   generationConfig:{maxOutputTokens:1050}
+   generationConfig:{maxOutputTokens:850}
   });
   signal?.throwIfAborted();
-  const hit=cache.get(request);
-  if(hit&&hit.until>Date.now())return reply(hit.answer);
+  const cacheKey=(site.pixelVerify!==false?'check:':'basic:')+request;
+  const hit=site.pixelCache!==false&&cache.get(cacheKey);
+  if(hit&&hit.until>Date.now()){countPixel('cacheHits');return reply(hit.answer);}
+  if(site.pixelBudget!==false&&Date.now()<cooldown){countPixel('failures');unavailable();}
   // Reserve the allowance before sending. The network call never holds a storage lock.
   await withStorageRequest(true,async()=>{
     const current=getContent().site;
@@ -194,16 +216,19 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
     limit('guide-day:'+currentDay(),current.guideDaily,86400000);
   });
   try{
-   const abort=AbortSignal.timeout(22500);
+   const abort=AbortSignal.timeout(site.pixelBudget===false?18000:6500);
    const r=await fetcher(endpoint,{
     method:'POST',redirect:'error',headers:{'x-goog-api-key':apiKey(),'Content-Type':'application/json'},
     signal:signal?AbortSignal.any([abort,signal]):abort,body:request
    });
    if(!r.ok){
     // Only status codes, never credentials, URLs, prompts or provider bodies.
+    countPixel(r.status===429?'quotaHits':'failures');
+    if(r.status===429||r.status>=500)pause(r.status);
     console.warn('Pixel upstream HTTP status',r.status);
     unavailable();
    }
+   consecutive=cooldown=0;
    const json=await r.json();
    const choice=json?.candidates?.[0];
    let output=choice?.content?.parts?.filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join(' ').trim();
@@ -213,15 +238,22 @@ async function answerOnce({content,body,ip,geoIp=ip,throttle,db,limit,withStorag
     const subject=value=>value.trim().replace(/^[#*\s]+|[\s:*।.!]+$/gu,'').toLowerCase();
     if(lines.length>1&&subject(lines[0])===subject(result.title))output=lines.slice(1).join('\n').trim();
    }
-   if(choice?.finishReason!=='STOP'||!output||output.length>4500||sensitive(output)||ownerVoice.test(output)||noProviderNames.test(output)||restrictedQuestion(output)){
+   if(choice?.finishReason!=='STOP'||!output||output.length>4500||sensitive(output)||ownerVoice.test(output)||noProviderNames.test(output)||restrictedQuestion(output)||
+      (site.pixelVerify!==false&&!supported(output,evidence))){
+    countPixel('filtered');
     console.warn('Pixel answer not usable',!output?'empty':choice?.finishReason!=='STOP'?'partial':'filtered');
     unavailable();
    }
    if(!confirmed){console.info('Pixel Gemini reply verified');confirmed=true;}
-   cacheAnswer(request,output);
+   countPixel('verified');
+   if(site.pixelCache!==false)cacheAnswer(cacheKey,output);
    return reply(output);
   }catch(e){
-   if(!signal?.aborted&&e?.status!==503)console.warn('Pixel upstream unavailable',e?.name==='TimeoutError'?'timeout':'request');
+   if(!signal?.aborted&&e?.status!==503){
+     const timeout=e?.name==='TimeoutError';
+     pause(0);countPixel(timeout?'timeouts':'failures');
+     console.warn('Pixel upstream unavailable',timeout?'timeout':'request');
+   }
    unavailable();
   }
  }finally{active--;}
