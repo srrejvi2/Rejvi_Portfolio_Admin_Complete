@@ -195,10 +195,22 @@ dialog.rg-guide.rg-full{width:100vw;height:100vh;height:100dvh;border:0;border-r
  padding:0;width:var(--pixel-size);height:var(--pixel-size);
  border:0;border-radius:50%;background:#151e2d;color:var(--ink);
  box-shadow:0 0 0 1px #91a1ba61,0 3px 6px #0a152b16,0 9px 23px #0a152b24;
- cursor:pointer;touch-action:none;-webkit-tap-highlight-color:transparent;
+ cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent;
  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none
 }
 .pixel-dragging .pixel-launch{cursor:grabbing;box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--signal),0 12px 28px #0a152b33}
+.pixel-launch::after {
+ content:"";position:absolute;right:0;bottom:0;pointer-events:none;
+ width:18px;height:18px;border-radius:50%;box-shadow:0 1px 4px #0a152b21;
+ background:var(--surface);border:1px solid var(--line)
+}
+.pixel-launch::before {
+ content:"";position:absolute;right:8px;bottom:9px;z-index:1;pointer-events:none;
+ width:2px;height:2px;border-radius:50%;color:var(--ink);background:currentColor;
+ box-shadow:0 -4px,0 4px,-4px -4px,-4px 0,-4px 4px
+}
+.pixel-dragging .pixel-launch::after {background:var(--ink)}
+.pixel-dragging .pixel-launch::before {color:var(--surface)}
 .pixel-invite{
  display:flex;align-items:center;position:absolute;pointer-events:auto;
  width:max-content;max-width:100%;padding:4px;border-radius:17px;
@@ -216,6 +228,7 @@ dialog.rg-guide.rg-full{width:100vw;height:100vh;height:100dvh;border:0;border-r
 }
 .pixel-invite button:hover,.pixel-invite button:focus-visible{background:var(--soft)}
 .pixel-invite button:focus-visible{outline:2px solid var(--signal);outline-offset:0}
+.pixel-invite .pixel-ask{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .pixel-invite .pixel-ask span{color:var(--signal);font-size:.94em}
 .pixel-invite .pixel-ask small{display:block;font-size:.75rem;font-weight:450;color:var(--muted);margin-top:1px}
 .pixel-invite .pixel-skip{position:relative;color:var(--muted);font-size:.79rem;font-weight:550;margin-left:4px}

@@ -1,7 +1,7 @@
 import {available, editions} from './catalog.js';
-import {plan, restrictedQuestion} from './evidence.js?v=26';
-import {pixelMark} from './tools.js?v=2601';
-import {cloudReply} from './intelligence.js?v=26';
+import {plan, restrictedQuestion, pageSubjectFor} from './evidence.js?v=28';
+import {pixelMark} from './tools.js?v=28';
+import {cloudReply} from './intelligence.js?v=28';
 
 // Tab memory only. A full reload, cleared chat or loss of the page releases it.
 const conversations = new WeakMap();
@@ -312,6 +312,11 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
    const items=welcomePrompts.filter(([n])=>enabled(n)&&
      (![5,6,9,11,13,16,20,23].includes(n)||names.length)&&
      (!Object.hasOwn(requires,n)||requires[n]));
+   // Name the current public item explicitly for a useful first question.
+   if(/^\/projects\//.test(location.pathname)&&enabled(6)&&pageSubjectFor('Explain this project',content,articles,location.pathname))
+     items.unshift([6,'code','Explain this project in detail']);
+   else if(/^\/articles\//.test(location.pathname)&&enabled(24)&&pageSubjectFor('Summarize this article',content,articles,location.pathname))
+     items.unshift([24,'book','Summarize this article']);
    if(all){
      showSheet('Try a question');sheet.dataset.view='prompts';
    }
@@ -494,7 +499,8 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      if(!alive())return;
      const previous=enabled(3)?history.slice(-4).map(({question,answer})=>({question,answer})):[];
      const priorSubject=enabled(3)?history.at(-1)?.subject:undefined;
-     const evidence=await plan({question,history:previous,priorSubject,content,articles,enabled,signal:job.signal,
+     const pageSubject=pageSubjectFor(question,content,articles,location.pathname);
+     const evidence=await plan({question,history:previous,priorSubject,pageSubject,content,articles,enabled,signal:job.signal,
        readPublic:online()?undefined:async()=>null});
      if(!alive())return;
      const title=asText(evidence.title,220);
@@ -516,7 +522,7 @@ export function mountGuide(dialog,initial,initialArticles,{preview,signal}){
      if((!evidence.disabled||evidence.unmatched&&enabled(4)&&enabled(25))&&disclosed&&canCloud()){
        try{
          wait.textContent=record.lang==='bn'?'Pixel লিখছে…':'Pixel is writing…';
-         const response=await cloudReply({question,priorSubject,projectIds:projectIds(),signal:job.signal});
+         const response=await cloudReply({question,priorSubject,pageSubject,projectIds:projectIds(),signal:job.signal});
          if(!alive())return;
          if(!response.groundedOnly){
            const answer=asText(response.answer,4500);

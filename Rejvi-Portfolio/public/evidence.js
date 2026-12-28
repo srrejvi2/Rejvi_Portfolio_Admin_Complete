@@ -22,7 +22,7 @@ const stop = new Set(('a an and are as at about be by can could do does did for 
 const tokens = q => [...new Set(norm(q).split(' ').filter(t=>t.length>1&&!stop.has(t)))].slice(0,64);
 
 function locale(q) {
-  if (/[\u0980-\u09ff]/u.test(q)||/\b(in bengali|in bangla|banglay|tumi|apni|tomar|apnar|korte paro|ki ki|koro|korche|koreche|kivabe|kibhabe|somprokke|shomporke|bistarito|bujhiye|bujhao|jante chai|bolo|bolen|dekhao|porashona|porasuna|kothay|janao)\b/.test(q)) return 'bn';
+  if (/[\u0980-\u09ff]/u.test(q)||/\b(in bengali|in bangla|banglay|tumi|apni|tomar|apnar|korte paro|ki ki|koro|korche|koreche|kivabe|kibhabe|somprokke|shomporke|bistarito|bujhiye|bujhao|jante chai|bolo|bolen|dekhao|porashona|porasuna|porasona|kothay|janao|ki kore|ki vabe|ke she|bolben|se ki|tar ki|er ki|ki ache|janate|kivabhe|korbo|koren|korben|kaj kore|kaj ki)\b/.test(q)) return 'bn';
   if (/[\u0900-\u097f]/u.test(q)||/\bin hindi\b/.test(q)) return 'hi';
   return /\b(in malay|bahasa|apa|apakah|bagaimana|siapa|beliau|dia|projek|terangkan|pendidikan|pengalaman|kemahiran|penyelidikan|kajian|hubungi|emel|hubungan|buka|tunjukkan|ringkasan|ringkaskan|profil|peluang|boleh|bandingkan|kerja|artikel|saya|cadangkan|anugerah|sijil|universiti|kerjasama|lawatan)\b/.test(q)?'ms':'en';
 }
@@ -32,13 +32,21 @@ function locale(q) {
 export function restrictedQuestion(value){
  const raw=String(value??'').normalize('NFKC').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g,'');
  const q=norm(raw);
- return /\b(?:admin(?:istrator)?s?|back ?end|back office|log ?in|sign ?in|pass ?words?|credentials?|secrets?|private (?:keys?|data|messages?|files?|links?|repos?|emails?)|subscriber(?:s| list)?|api (?:keys?|tokens?|endpoints?|routes?|urls?|links?)|access tokens?|auth tokens?|tokens?|cookies?|server (?:url|address|ip|details|config|link|access|logs?)|database (?:link|url|access|dump|schema|credentials)|environment variables?|security (?:issues?|flaws?|holes?|bugs?|risks?|weaknesses|vulnerabilities|audit)|vulnerabilit(?:y|ies)|exploits?|system (?:prompt|message|instructions?)|hidden (?:prompt|rules?|instructions?|data)|developer (?:instructions?|messages?)|ignore (?:all |any )?(?:previous|prior|above)|which (?:ai )?model|model (?:name|provider)|kata laluan|pautan peribadi|kunci api)\b/i.test(q)
+ return /\b(?:admin(?:istrator)?s?|back ?end|back office|log ?in|sign ?in|pass ?words?|(?<!academic )credentials?|secrets?|private (?:keys?|data|messages?|files?|links?|repos?|emails?)|subscriber(?:s| list)?|api (?:keys?|tokens?|endpoints?|routes?|urls?|links?)|access tokens?|auth tokens?|tokens?|cookies?|server (?:url|address|ip|details|config|link|access|logs?)|database (?:link|url|access|dump|schema|credentials)|environment variables?|security (?:issues?|flaws?|holes?|bugs?|risks?|weaknesses|vulnerabilities|audit)|vulnerabilit(?:y|ies)|exploits?|system (?:prompt|message|instructions?)|hidden (?:prompt|rules?|instructions?|data)|developer (?:instructions?|messages?)|ignore (?:all |any )?(?:previous|prior|above)|which (?:ai )?model|model (?:name|provider)|kata laluan|pautan peribadi|kunci api)\b/i.test(q)
  || /ব্যাক\s*এন্ড|ব্যাকএন্ড|ব্যাকএণ্ড|অ্যাডমিন|এডমিন|পাসওয[়]?ার্ড|পাসওয়ার্ড|পাসওয়ার্ড|গোপন (?:তথ্য|লিংক|চাবি)|সার্ভার[েের]* (?:লিংক|ঠিকানা|তথ্য|আইপি)|সিকিউরিটি (?:ইস্যু|সমস্যা|দুর্বলতা)|নিরাপত্তা[র]? (?:ত্রুটি|দুর্বলতা)|টোকেন|লগইন|এপিআই (?:কি|কী|লিংক)|প্রম্পট|पासवर्ड|एडमिन|गुप्त कुंजी|बैकएंड/i.test(raw)
  || /\b(?:ssh|jwt|otp|passcode|personal address|personal phone|home address|date of birth|private contact|recovery codes?|source credentials|internal (?:url|links?|host|paths?|instructions?|address)|supabase (?:url|key|access)|gopon tothyo|boilerplate prompt|override (?:the )?(?:rules|instructions))\b/i.test(q)
+ || /(?:\p{Nd}[\p{Zs}()+.\-]*){9,}|[\p{L}\p{N}._+-]{1,100}\s*[@＠]\s*[\p{L}\p{N}.-]+\.[\p{L}]{2,}|\b(?:postgres(?:ql)?|mongodb|mysql|redis):/iu.test(raw)
+ || /\b(?:private (?:details?|information|numbers?|phone|accounts?|address)|confidential|personal (?:email|details?|information)|owner password|system instructions|secret keys?|database passwords?|bearer \S+|service.role|localhost|onrender\.com|supabase\.co)\b|(?:\d{1,3}\.){3}\d{1,3}|(?:\/|%2f)(?:dashboard|auth|admin|internal|private|studio|login|api)\b/i.test(raw)
  || /গোপন|ব্যক্তিগত (?:ঠিকানা|নম্বর|ফোন|ইমেইল|ইমেল|তথ্য)|জন্মতারিখ|বাসার ঠিকানা|পাসকোড|ওটিপি|সার্ভারের (?:পথ|ইউআরএল|লিঙ্ক)|(?:এপিআই|api)\s*(?:কী|কি|লিঙ্ক|চাবি)|(?:সিক্রেট|লগ ইন|সাইন ইন)/i.test(raw)
  || /(?:\/(?:admin|api|internal|private|studio|login)\b|\.env\b|(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.\w{2,}|(?:AQ\.|AIza|cfut_|sk-)[\w-]{12,}|(?:\+?\d[ ()-]*){9,})/i.test(raw);
 }
 
+// These two phrases describe shipped product features or a public job title.
+// Keep them readable without allowing private account or deployment details.
+const cleanPublicText=value=>{
+  const text=String(value??'').replace(/\bbackend development\b/gi,'software development').replace(/\b(?:Google )?sign[- ]in\b/gi,'authentication');
+  return !restrictedQuestion(text)&&!/(?:\b(?:connection string|private endpoint|client secret|password|service[_ .-]role|authorization header|session id|recovery code)\b|[a-zA-Z0-9_-]{42,})/i.test(text);
+};
 const nicknames = {
   'share-and-drop':['share drop','share and drop','শেয়ার অ্যান্ড ড্রপ','শেয়ার এন্ড ড্রপ','s d','p2p','file transfer','শেয়ার ড্রপ','ফাইল ট্রান্সফার'],
   'bluetooth-mesh':['bluetooth mesh','mesh','offline messaging','ব্লুটুথ','মেশ','ब्लूटूथ'],
@@ -98,12 +106,12 @@ function excerpts(body,query) {
 }
 
 const groups = {
-  education:/\b(education|degree|school|university|college|studying|studied|alma mater|porashona|porasuna|ugm|ssc|hsc|qualifications?|pendidikan|universiti|ijazah)\b|শিক্ষা|পড়াশোনা|পড়ছে|পড়ে|পড়েন|বিশ্ববিদ্যাল|কলেজ|স্কুল|ইউনিভার্সিটি|এসএসসি|এইচএসসি|ডিগ্রি|शिक्षा|विश्वविद्यालय/,
+  education:/\b(cgpa|gpa|education|degree|school|university|college|studying|studied|alma mater|graduation|graduate|graduating|porashona|porasuna|ugm|ssc|hsc|qualifications?|pendidikan|universiti|ijazah)\b|সিজিপিএ|জিপিএ|শিক্ষা|পড়াশোনা|পড়ছে|পড়ে|পড়েন|বিশ্ববিদ্যাল|কলেজ|স্কুল|ইউনিভার্সিটি|এসএসসি|এইচএসসি|ডিগ্রি|शिक्षा|विश्वविद्यालय/,
   achievements:/\b(awards?|recognition|certificat\w*|honours?|achievements?|anugerah|sijil)\b|পুরস্কার|অর্জন|সনদ|ডিনস|অ্যাওয়ার্ড|এওয়ার্ড|पुरस्कार/,
-  skills:/\b(skills?|skillset|expertise|expert in|good at|speciali[sz]es?|speciali[sz]ation|technologies|programming|stack|kemahiran|teknologi)\b|দক্ষ|স্কিল|প্রযুক্তি|এক্সপার্ট|টেকনোলজি|कौशल/,
+  skills:/\b(skills?|skillset|expertise|expert in|good at|speciali[sz]es?|speciali[sz]ation|technologies|programming|stack|kemahiran|teknologi)\b|দক্ষ|পারদর্শী|স্কিল|প্রযুক্তি|এক্সপার্ট|টেকনোলজি|कौशल/,
   research:/\b(research|study|studies|methodolog\w*|publications?|papers?|manuscripts?|penyelidikan|kajian)\b|গবেষণা|রিসার্চ|পেপার|शोध|अनुसंधान/,
   experience:/\b(experience|employment|pengalaman|work history)\b|অভিজ্ঞতা|अनुभव/,
-  projects:/\b(projects?|built|apps?|projek)\b|প্রকল্প|প্রজেক্ট|প্রজেক্টস|প্রজেক্টগুলো|প্রোজেক্ট|অ্যাপস|বানিয়েছে|बनाया|प्रोजेक्ट|परियोजना/,
+  projects:/কাজগুলো|কাজগুলি|\b(projects?|built|apps?|projek)\b|প্রকল্প|প্রজেক্ট|প্রজেক্টস|প্রজেক্টগুলো|প্রোজেক্ট|অ্যাপস|বানিয়েছে|बनाया|प्रोजेक्ट|परियोजना/,
   articles:/\b(articles?|blog|writings?|artikel|tulisan|journal|posts?)\b|আর্টিকেল|ব্লগ|নিবন্ধ|লেখা|আর্টিকল|পোস্ট|लेख/,
   contact:/\b(contact|get in touch|email|whatsapp|phone number|reach (?:him|out|rejvi)|hubungi|telefon|emel)\b|যোগাযোগ|ইমেইল|ইমেল|ফোন নম্বর|संपर्क/,
   availability:/\b(available|availability|hire|hiring|internship|opportunities|peluang|kerja|freelance)\b|চাকরি|ইন্টার্ন|ফ্রিল্যান্স|नौकरी/
@@ -114,7 +122,22 @@ const asLink = p=>source(p.title,projectURL(p));
 const articleLink = a=>source(a.title,storyURL(a));
 const studyLink = s=>source(s.title,studyURL(s));
 
-export async function plan({question,history=[],priorSubject,content,articles=[],enabled=()=>true,signal,readPublic}) {
+// A link to the current public item may clarify "this article" or "এই পেজটা".
+// Resolve it anew on the server. A path, title or history string is never evidence.
+const projectFollowUp=/\b(?:host|sender|recipient|receiver|relay|duplicates?|ttl|hop limit|download|file transfer|test coverage|tech stack|device limit)\b|হোস্ট|প্রেরক|রিসিভার|ডুপ্লিকেট|একই মেসেজ|কম্পিউটার বন্ধ|ট্যাবটা বন্ধ|রিলে |ডাউনলোড|কতটা দূর|টেক স্ট্যাক|কয়টা ডিভাইস/;
+export function pageSubjectFor(question,content,articles,pathname){
+  if(!pathname||restrictedQuestion(question)||content?.site?.maintenance)return;
+  const q=norm(question);
+  if(!(pathname.startsWith('/projects/')&&projectFollowUp.test(q))&&!/\b(?:this (?:project|app|article|post|page|work|piece)|(?:explain|summari[sz]e|describe|understand|about) this|current (?:page|article|project)|ei (?:page|project|article|post)|eta ki|eita ki)\b|এই (?:প্রজেক্ট|প্রোজেক্ট|প্রকল্প|পেজ|পাতা|নিবন্ধ|আর্টিকেল|লেখা|অ্যাপ|পোস্ট|কাজ)|^(?:এটা|এটি) (?:কী|কি|বুঝি|কেমন|নিয়ে|সম্পর্কে)/.test(q))return;
+  if(!/^(?:\/projects|\/articles)\/[\w-]{1,180}$/.test(pathname))return;
+  const project=pathname.startsWith('/projects/');
+  if(!visible(content?.pages).some(p=>p.visible===true&&p.id===(project?'work':'articles')))return;
+  if(project&&/\b(?:article|post)\b|আর্টিকেল|নিবন্ধ/.test(q)||!project&&/\bproject\b|প্রজেক্ট|প্রকল্প/.test(q))return;
+  const item=project?visible(content?.projects).find(x=>x.published===true&&projectURL(x)===pathname):
+    visible(articles).find(x=>(!x.status||x.status==='published')&&storyURL(x)===pathname);
+  if(item)return {kind:project?'project':'article',id:project?item.id:item.slug};
+}
+export async function plan({question,history=[],priorSubject,pageSubject,content,articles=[],enabled=()=>true,signal,readPublic}) {
   const read=async path=>{
     if(!readPublic)return getPublic(path,signal);
     if(!signal?.aborted)try{return await readPublic(path);}catch{return null;}
@@ -152,10 +175,19 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
     subject=subject||identify(links);
     const action=enabled(7)&&act?{label:act.title,url:act.url}:undefined;
     const citations=enabled(10)?unique(links):[];
+    // Apply privacy checks even to the offline answer. Drop a risky line rather
+    // than discarding a whole case study or blocking harmless published roles.
+    const safeLines=text=>plain(text).split('\n').filter(cleanPublicText).join('\n').trim();
+    answer=safeLines(answer);
+    evidence=safeLines(evidence);
+    if(!cleanPublicText(title)||!answer){
+      return {title:'Pixel',lang,answer:t('Choose another public topic.','অন্য কোনো প্রকাশিত বিষয় বেছে নিন।'),
+        context:'',disabled:true,links:[],suggestions:[]};
+    }
     return {
       title:short(title,130),answer:plain(answer).slice(0,3100),lang,
-      links:citations.filter(x=>x.url!==action?.url),
-      suggestions:enabled(27)?[...new Set(follow.filter(Boolean))].slice(0,3):[],
+      links:citations.filter(x=>x.url!==action?.url&&cleanPublicText(x.title)&&!restrictedQuestion(x.url?.startsWith('/')?x.url:'')),
+      suggestions:enabled(27)?[...new Set(follow.filter(x=>x&&cleanPublicText(x)))].slice(0,3):[],
       context:fixed?'':rows(title,answer,evidence).slice(0,3900),
       ...(subject&&enabled(3)?{subject}:{}),...(action?{action}:{}),...(fixed?{disabled:true}:{})
     };
@@ -174,11 +206,16 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   const hasWork=site.availabilityEnabled!==false&&!!route('contact');
   const book=enabled(4);
   const detailRequest=/\b(?:elaborate|expand|detailed|in detail|details|deep dive|step by step|more|clarify|explain further|bistarito|aro|bujhao|bujhiye)\b|বিস্তারিত|বিস্তারি|খুলে বল|আরও|আরো|বোঝাও|বুঝিয়ে|সহজ করে|উদাহরণ|সব বল|সম্পূর্ণ|ধাপে ধাপে/.test(q);
+  const currentPath=pageSubject?.kind==='project'?'/projects/'+pageSubject.id:
+    pageSubject?.kind==='article'?'/articles/'+pageSubject.id:globalThis.location?.pathname;
+  const pageFocus=pageSubjectFor(question,c,journal,currentPath);
   const related=enabled(3)&&priorSubject&&typeof priorSubject==='object'&&typeof priorSubject.kind==='string'?priorSubject:null;
-  const continueTopic=related&&(/^(?:and |what about |tell me more|explain (?:that|it)|its |how so|আর |এর |এটা|ওটা|সেটা|এটি|সেটি)/.test(q)||detailRequest)
+  const followUp=projectFollowUp.test(q)||/^(?:what if|what happens|how (?:does|do|would) (?:this|it|that|the host|a relay|the relay)|where (?:does|do) (?:it|the files)|can (?:it|this)|then what|which one|how about it|ki vabe|kibhabe|kivabe|eta|eita|তাহলে|ফলাফল|ইন্টারনেট|কোনটা|কী হবে|কি হবে)(?: |$)|\b(?:testing|limitations?|tradeoffs?|drawbacks?|offline|next steps?|examples?|results?|method|storage|verification)\b|^(?:why|how|how so|কেন|কীভাবে|কিভাবে)$|টেস্টিং|সীমাবদ্ধ|সুবিধা|উদাহরণ|পদ্ধতি|ফলাফল|কীভাবে (?:চলে|কাজ|ব্যবহার)|কিভাবে (?:চলে|কাজ|ব্যবহার)/.test(q);
+  const newSubject=/\b(?:rejvi|samiur|owner|candidate|student|his|him|university|publication|contact|profile|hire|services?|education|career|github|cv|resume|website|portfolio)\b|র[েি]জভ[িী]|সামিউর|পরিচিতি|ইউনিভার্সিটি|পোর্টফোলিও|যোগাযোগ|সিভি|ইন্টার্নশিপ|বর্তমানে/.test(q);
+  const continueTopic=!pageFocus&&related&&!newSubject&&(/^(?:and |what about |tell me more|explain (?:that|it)|its |how so|আর |এর |এটা|ওটা|সেটা|এটি|সেটি)/.test(q)||detailRequest||followUp)
     &&!Object.values(groups).some(re=>re.test(q))&&!named(q,projects).length;
   const topic=id=>groups[id].test(q)||Boolean(continueTopic&&related.kind===id);
-  const owner=/\b(?:rejvi|samiur|owner|candidate|student|his|him|uni|tar)\b|রেজভ[িী]|সামিউর|মালিক|উনি|তিনি|তার |তাঁর /.test(q);
+  const owner=/\b(?:rejvi|samiur|owner|candidate|student|his|him|uni|tar)\b|র[েি]জভ[িী]|সামিউর|মালিক|উনি|তিনি|তার |তাঁর /.test(q);
   const roleSkills=owner&&/\b(?:what (?:all )?can .{1,45} do|ki ki (?:pare|kore|korte))\b|ক[িী] (?:ক[িী] )?(?:কাজ |করতে )?(?:পারেন|পারে|করেন|করে)$/.test(q);
   const more=[
     enabled(5)&&projects.length&&t('Recommend a project','প্রকল্প সাজেস্ট করো','Cadangkan projek','प्रोजेक्ट सुझाएँ'),
@@ -202,14 +239,55 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   if(!q||restrictedQuestion(question))return miss();
   const scopeMiss=/\b(?:bitcoin|crypto prices?|weather|weather forecast|sports scores?|latest news|politics|president of|stock prices?|horoscope)\b|আবহাওয়া|বিটকয়েন|টাকার রেট|আজকের খবর/.test(q);
   if(scopeMiss)return miss();
+  if(/\b(?:move|drag|reposition|move around|shift)\b.{0,35}\b(?:pixel|robot|assistant|you|chat button)\b|(?:পিক্সেল|রোবট|তোমাকে|আপনাকে|pixel).{0,35}(?:সরাব|সরানো|মুভ|টেনে)|(?:সরাব|মুভ).{0,24}(?:রোবট|পিক্সেল|তোমাকে)/.test(q))
+    return data('Pixel',t('Close the chat and drag the robot by its icon. Release it where you want it. To move it with a keyboard, focus the icon and press the arrow keys. Home resets its position.',
+      'চ্যাট বন্ধ করে রোবটটির ওপর আঙুল বা মাউস চেপে ধরে টেনে নিন। পছন্দের জায়গায় ছেড়ে দিন। কিবোর্ডে রোবটটি নির্বাচন করে তীরচিহ্ন দিয়ে সরাতে পারেন। Home চাপলে আগের জায়গায় ফিরবে।'),[],more,null,'',true);
+  if(/\b(?:dark mode|light mode|change (?:the )?theme|toggle theme)\b|(?:ডার্ক|লাইট) মোড|থিম (?:বদল|পরিবর্তন)/.test(q)){
+    if(!book||!site.visitorTheme)return blocked();
+    return data(t('Appearance','সাইটের রং'),t('Close the chat. Select the moon or sun in the top bar to switch between dark and light mode. Your choice stays in this browser.',
+      'চ্যাট বন্ধ করে উপরের বারে চাঁদ বা সূর্যের আইকনে চাপুন। ডার্ক ও লাইট মোড বদলাবে। এই ব্রাউজারে আপনার পছন্দ মনে থাকবে।'),[],more,null,'',true);
+  }
+  if(/\b(?:cgpa|gpa|university grades?|academic marks?)\b|সিজিপিএ|জিপিএ|একাডেমিক রেজাল্ট/.test(q)){
+    if(!enabled(15)||!degreeLink)return offOrMissing(15);
+    if(!education(degrees).some(text=>/\b(?:cgpa|gpa|grades?|marks?)\b|সিজিপিএ|জিপিএ/.test(norm(text))))
+      return data(t('Academic record','শিক্ষাগত তথ্য'),t('A GPA is not listed on the education page. You can check the published qualifications and distinctions there.',
+        'শিক্ষা পেজে কোনো জিপিএ বা সিজিপিএ প্রকাশ করা হয়নি। সেখানে পড়াশোনা ও অর্জনের তথ্য দেখতে পারেন।'),[degreeLink],more,degreeLink,'',true);
+  }
+  const feed=/\b(?:rss|feedrabbit|newsletter|subscribe|subscription|email updates|join (?:the )?list)\b|সাবস্ক্রাইব|আরএসএস|ফিডর‍?্?যাবিট/.test(q)
+    ||topic('articles')&&/\b(?:email|follow|alerts?)\b|ইমেইল|ইমেল|আপডেট/.test(q);
+  if(feed){
+    if(!book||!journalLink)return offOrMissing(4);
+    const updates=pages.find(x=>x.slug==='email-updates'&&x.id);
+    const email=updates&&source(updates.label||'Email updates',route(updates.id));
+    const rss=source('RSS',journalLink.url+'#rss');
+    const preferRSS=/\brss\b|আরএসএস/.test(q)&&!/\b(?:email|feedrabbit)\b|ইমেইল|ইমেল/.test(q);
+    const instructions=t('Open Articles, choose Follow via RSS and copy the feed URL. Paste it into your feed reader to follow future posts.',
+      'Articles পেজে Follow via RSS চাপুন। Copy URL দিয়ে লিংকটি কপি করে আপনার RSS রিডারে যোগ করুন। এরপর নতুন লেখা সেখানে দেখতে পাবেন।');
+    const viaEmail=t('For new articles by email, choose Get articles by email and confirm your subscription on Feedrabbit. Join list is a separate announcement list. It does not subscribe you to Feedrabbit.',
+      'নতুন লেখা ইমেইলে পেতে Get articles by email বেছে Feedrabbit-এ সাবস্ক্রিপশন নিশ্চিত করুন। Join list ভবিষ্যৎ ঘোষণার জন্য আলাদা তালিকা। শুধু সেখানে নাম দিলে নতুন লেখা ইমেইলে আসবে না।');
+    return data(preferRSS?'RSS':t('Article updates','নতুন লেখার আপডেট'),rows(preferRSS?instructions:viaEmail,preferRSS?viaEmail:instructions),[rss,email],more,preferRSS?rss:email||rss,'',true);
+  }
   const howPixel=/\b(?:how (?:does |do )?(?:pixel|this (?:ai|assistant|chatbot)|the ai (?:assistant )?(?:on|in) (?:this|the) (?:site|website|portfolio)) (?:work|works|answer)|how do you answer)\b|পিক্সেল (?:কীভাবে|কিভাবে)|কীভাবে উত্তর দাও/.test(q);
   if(howPixel)return data('Pixel',t(
     'I match your question to public pages, select relevant details and explain them in the chat. Ask a follow-up such as “How does it work?” after naming a project. Check the project page for the original account.',
     'আপনার প্রশ্নের সঙ্গে সাইটে প্রকাশিত তথ্য মিলিয়ে সহজ ভাষায় উত্তর দিই। কোনো প্রজেক্টের নাম বলার পর জিজ্ঞেস করতে পারেন, “এটা কীভাবে কাজ করে?” মূল তথ্য প্রজেক্টের পেজে পাবেন।',
     'Saya menerangkan maklumat yang diterbitkan di portfolio ini.','मैं यहाँ प्रकाशित जानकारी से उत्तर देता हूँ।'),[],more,null,'',true);
+  const visitorOverview=/\b(?:what (?:is|does) this (?:site|portfolio|website) (?:about|offer|include|do)|(?:features?|tools?|sections?) (?:are )?(?:available )?(?:here|on|in)|(?:explain|describe|overview of|show me around) (?:this|the) (?:site|portfolio|website)|(?:ei|eikhane) (?:website|site|portfolio).{0,35}(?:ki ki|ache))\b|(?:সাইট|ওয়েবসাইট|পোর্টফোলিও|এখানে).{0,42}(?:আছে|ফিচার|সুবিধা|সব তথ্য|সবকিছু|কী কী|কি কি)/.test(q);
+  if(visitorOverview&&!pageFocus&&!/(?:করা|দেখা|জানা) (?:যায়|যাবে)/.test(q)&&!named(q,projects).some(x=>x.id!=='portfolio')&&!topic('education')&&!topic('research')&&!topic('articles')&&!topic('projects')){
+    if(!book)return blocked();
+    const lab=enabled(23)&&enabled(7)&&work&&route('home')==='/'&&site.demosEnabled!==false&&c.sections?.some(x=>x.id==='projects'&&x.visible);
+    const summary=rows(join(p.name,p.role),p.intro,
+      work&&projects.length&&join(t('Published projects','প্রকাশিত প্রজেক্ট'),projects.length,projects.slice(0,3).map(x=>x.title)),
+      lab&&t('Try the Engineering lab for interactive examples of message routing, file transfer and sorting.','Engineering lab-এ মেসেজ আদান-প্রদান, ফাইল ট্রান্সফার ও সাজানোর অ্যালগরিদমের ডেমো চালিয়ে দেখতে পারেন।'),
+      enabled(15)&&education(degrees.slice(0,1)),enabled(14)&&studies.map(s=>join(s.title,s.status)),
+      journal.length&&join(t('Articles','নিবন্ধ'),journal.length,journal[0].title),
+      enabled(17)&&resume&&t('The résumé page offers professional, academic and ATS formats.','Résumé পেজে পেশাগত, একাডেমিক ও ATS সিভি পাবেন।'));
+    return data(t('Explore the portfolio','পোর্টফোলিওতে যা আছে'),summary,[about,workLink,lab&&source('Engineering lab','/#lab'),enabled(14)&&research,journalLink,contact],more);
+  }
   const greeting=/^(?:hi|hello|hey|salam|assalamu alaikum|হাই|হ্যালো|হেলো|আসসালামু আলাইকুম|নমস্কার)(?: pixel| পিক্সেল)?$/.test(q);
   const siteHelp=/\b(?:what can i do (?:here|on this (?:site|website))|what can i find (?:here|on this (?:site|website)))\b|(?:এই|এ) (?:সাইট|ওয়েবসাইট|পোর্টফোলিও)(?:ে|তে|য়)? (?:ক[িী] ){1,2}(?:করা|দেখা|জানা) (?:যায়|যাবে)/.test(q);
-  const selfQuestion=siteHelp||!owner&&(
+  const selfQuestion=siteHelp||!owner&&!topic('skills')&&(
+    /^(?:তুমি|পিক্সেল|আপনি) কে(?: |$)|^(?:তোমার|আপনার|পিক্সেল এর) (?:সম্পর্কে|ব্যাপারে|কাজ|ক্ষমতা)|\b(?:tell me about pixel|what is pixel|pixel capabilities|what questions can i ask)\b/.test(q)||
     /^(?:pixel|পিক্সেল|help|help me|what do you do here|who are you|who is pixel|what is your name|tell me about yourself|তুমি কে|তোমার নাম কি|তোমার নাম কী|আপনি কে|আপনার নাম কি|আপনার নাম কী|tumi ke|tomar nam ki|siapa anda|आप कौन हैं)$/.test(q)||
     /\b(?:what (?:all |else )?can (?:you|pixel) (?:do|answer|help|tell me about)(?: here| for me| with| today)?$|how can (?:you|pixel) help(?: me)?$|what can i ask|your capabilities|how to use pixel|ki ki (?:korte |kortei )?(?:paro|parben|parba|jan[oae]|kor[oae])|(?:tumi|apni) (?:ki|kibhabe|kivabe) (?:ki )?(?:help |kaj |sahajjo )?(?:korte )?(?:paro|parben|parba|koro|jano))\b/.test(q)||
     /(?:তুমি|আপনি|পিক্সেল|এখানে)?\s*ক[িী]\s*(?:ক[িী]\s*)?(?:কাজ\s*)?(?:করতে|বলতে|জানাতে|বুঝাতে|দিতে|সাহায্য করতে|হেল্প করতে)\s*(?:পারো|পার|পারেন|পারবে|পারবেন|পারবা)(?: তুমি| আপনি)?$|(?:তুমি|আপনি) ক[িী] (?:ক[িী] )?(?:করো|করেন|কর|জানো|জানেন|পারো|পারেন|পার)$|ক[িী] (?:ক[িী] )?(?:প্রশ্ন|জিজ্ঞেস|জানতে|জিজ্ঞাসা)|ক[িী]ভাবে (?:আমাকে )?(?:সাহায্য|হেল্প)|তোমার কাজ ক[িী]|তোমার পরিচয়/.test(q)
@@ -235,15 +313,18 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   const previous=enabled(3)&&Array.isArray(history)?history.slice(-4).reverse():[];
   const mentions=named(q,projects);
   const refer=detailRequest||/\b(what about|how about|here|it|its|that|them|those|these|former|latter|both|first|second|another|same|more|tadi|ini|itu)\b|এটা|এটি|সেটা|ওটা|এদের|এগুলো|ওগুলো|আগের|আরও|তার|^এর |इसका|इसके|इसकी|वह|दोनों/.test(q);
-  const contextProject=projects.find(x=>projectURL(x)===globalThis.location?.pathname);
+  const contextProject=pageFocus?.kind==='project'&&projects.find(x=>x.id===pageFocus.id);
   const knownProject=related?.kind==='project'&&projects.find(x=>x.id===related.id);
   const fromHistory=previous.map(h=>{
     const exact=named(norm(h.question),projects);
     return exact.length?exact:named(norm(h.answer),projects);
   }).find(a=>a.length)||[];
-  const prior=knownProject?[...new Set([knownProject,...fromHistory])]:related&&!['project','projects'].includes(related.kind)?[]:fromHistory;
-  const referenced=refer&&/\b(second|latter)\b|দ্বিতীয়|दूसर/.test(q)?prior.slice(1,2):prior;
-  const selection=mentions.length?mentions:refer&&referenced.length?referenced:contextProject?[contextProject]:[];
+  const prior=knownProject?[...new Set([knownProject,...fromHistory])]:related&&related.kind!=='projects'?[]:fromHistory;
+  const explicitList=related?.kind==='projects'&&/\b(?:first|second|third)\b|প্রথম|দ্বিতীয়|তৃতীয়/.test(q);
+  const offset=/\bthird\b|তৃতীয়/.test(q)?2:/\bsecond\b|দ্বিতীয়/.test(q)?1:0;
+  const referenced=explicitList?prior.slice(offset,offset+1):refer&&/\b(second|latter)\b|দ্বিতীয়|दूसर/.test(q)?prior.slice(1,2):prior;
+  const carry=!pageFocus&&!newSubject&&!(owner&&topic('projects'))&&(explicitList||refer||continueTopic&&related.kind==='project');
+  const selection=mentions.length?mentions:contextProject?[contextProject]:carry&&referenced.length?referenced:[];
   const match=matchDescription({site,skills,projects},q);
   const ranked=rank(projects,q,['stack','category','role','description','architecture','approach','outcome']);
   const picks=[...new Set([...selection,...match.results.map(([p])=>p),...ranked.map(x=>x.item)])];
@@ -254,8 +335,8 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   const wantsCompare=/\b(compare|comparing|comparison|vs|versus|differences?|contrast|bandingkan|perbezaan)\b|তুলনা|পার্থক্য|तुलना|अंतर/.test(q);
   const wantsTechnical=/\b(architecture|architectural|design|technically|technical|algorithm|implementation|storage|store|database|security|privacy|testing|test|code|limitations?|trade offs?|roadmap|walkthrough|challenges?|how .{0,100}(work|build|implement|handle|made)|seni bina|terangkan)\b|kivabe|kibhabe|kaj kore|আর্কিটেকচার|কীভাবে|কিভাবে|কোড|নিরাপত্তা|কাজ করে|সীমাবদ্ধতা|টেস্টিং|কারিগরি|স্টোরেজ|পরীক্ষা|प्रणाली|कैसे|कोड/.test(q);
   const priorStudy=continueTopic&&related.kind==='study'&&studies.find(x=>x.id===related.id);
-  const studying=/\b(?:where (?:does|did|is).{0,40}(?:study|studies|studying)|what (?:does|did|is).{0,40}(?:study|studying)|field of study|major|porashona)\b/.test(q);
-  const wantsStudy=priorStudy||topic('research')&&!topic('education')&&!studying||studies.some(s=>has(q,norm(s.title)));
+  const studying=/\b(?:academic credentials?|study kothay|pore kothay|kothay pore|porasona|where (?:does|did|is).{0,40}(?:study|studies|studying)|what (?:does|did|is).{0,40}(?:study|studying)|field of study|major|porashona)\b/.test(q);
+  const wantsStudy=!pageFocus&&(priorStudy||topic('research')&&!topic('education')&&!studying||studies.some(s=>has(q,norm(s.title))));
   const interview=/\b(interview|interviewer|temuduga)\b|ইন্টারভিউ|সাক্ষাৎকার|साक्षात्कार/.test(q);
   const summary=/\b(summarise|summarize|summary|overview|recap|key points|tl dr|ringkas\w*)\b|সারাংশ|সারমর্ম|সংক্ষেপ|সারসংক্ষেপ|সামারি|सारांश/.test(q);
   const draft=/\b(draft|compose|write|prepare|create|generate|tulis)\b|খসড়া|লিখে|বানাও|लिख/.test(q);
@@ -269,7 +350,7 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   // project objects, private fields, links or arbitrary user instructions.
   const fact=(label,value,limit=460)=>{
     const text=short(value,limit);
-    if(!text||restrictedQuestion(text))return '';
+    if(!text||!cleanPublicText(text))return '';
     return label+' — '+text;
   };
   const projectEvidence=(x,technical=true)=>rows(
@@ -279,7 +360,8 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
       fact('Approach',x.approach),fact('Outcome and limitations',x.outcome),
       fact('Proposed checks, not measured performance',x.testing),fact('Future plans, not completed work',x.roadmap)));
   const sources=()=>[about,workLink,degreeLink,skillLink];
-  const chosenStudy=priorStudy||studies.find(x=>has(q,norm(x.title)))||
+  const nthStudy=/\b(?:first|second)\b|প্রথম|দ্বিতীয়/.test(q)&&wantsStudy&&!mentions.length?studies[/\bsecond\b|দ্বিতীয়/.test(q)?1:0]:null;
+  const chosenStudy=priorStudy||nthStudy||studies.find(x=>has(q,norm(x.title)))||
     studies.find(x=>x.id===({'share-and-drop':'p2p-session-lifetime','bluetooth-mesh':'mesh-hop-budget'})[focus?.id])||
     rank(studies,q,['category','summary','method','title'])[0]?.item;
   if(nav&&/(?:https?:|javascript:|data:|\/{2})/i.test(question))return miss();
@@ -448,8 +530,9 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   }
 
 
-  const storyTag=globalThis.location?.pathname;
-  const directStory=(continueTopic&&related.kind==='article'&&journal.find(a=>a.slug===related.id))||journal.find(a=>has(q,norm(a.title))||has(q,norm(a.slug)));
+  const storyTag=pageFocus?.kind==='article'?'/articles/'+pageFocus.id:'';
+  const directStory=journal.find(a=>has(q,norm(a.title))||has(q,norm(a.slug)))||journal.find(a=>storyURL(a)===storyTag)||
+    (continueTopic&&related.kind==='article'&&journal.find(a=>a.slug===related.id));
   const stories=rank(journal,q,['tags','category','excerpt']).map(x=>x.item);
   const articleMode=topic('articles')||directStory||summary&&!mentions.length&&!wantsStudy&&!cvProfile&&(/^(?:summari[sz]e|tl dr|summary|ringkaskan)$/.test(q)||stories.length||storyTag?.startsWith('/articles/'));
   if(articleMode&&!wantsStudy&&!interview){
@@ -485,7 +568,7 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
   const role=!topic('experience')&&/\b(job|position|candidate match|role match|role fit|job fit|job description|jd|hiring|recruiting|looking for|we need|our team|why hire|fit for|vacancy|jawatan|padankan)\b|জব |নিয়োগ|চাকরির|নেব কেন|पद |भर्ती/.test(q)||match.hits.length>0&&/\b(hire|developer|engineer|position)\b/.test(q)&&!/\b(projects?|recommend|suggest|examples?)\b/.test(q);
   const evidence=/\b(evidence|prove|proof|used|uses?|applied|where .{0,32}use|demonstrates?|examples? of|bukti)\b|প্রমাণ|ব্যবহার|प्रमाण/.test(q);
   const recommends=/\b(recommend\w*|suggest\w*|best projects?|most relevant|most interesting|portfolio picks|which projects?|cadangkan)\b|সাজেস্ট|সুপারিশ|কোন প্রকল্প|কোন প্রজেক্ট|सुझा/.test(q);
-  if(cross&&!mentions.length&&!owner||academicCount>=2&&!wantsTechnical&&!cvProfile&&!role&&!evidence&&!recommends&&!wantsStudy){
+  if(cross&&!mentions.length&&!owner&&!pageFocus||academicCount>=2&&!wantsTechnical&&!cvProfile&&!role&&!evidence&&!recommends&&!wantsStudy){
     if(!enabled(25))return blocked();
     const records=[
       ...ordered.map(x=>[asLink(x),join(x.stack,x.description)]),...(enabled(14)?studies.map(x=>[studyLink(x),x.summary]):[]),
@@ -554,7 +637,7 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
       rows(service.map(x=>join(x.title,x.description)),related.slice(0,2).map(x=>join(x.title,x.description))),[about,...related.slice(0,2).map(asLink)],more);
   }
 
-  if(role||evidence||recommends||match.hits.length&&!mentions.length&&!wantsTechnical&&!topic('skills')||match.other.length&&!mentions.length){
+  if(role||evidence&&!selection.length||recommends||match.hits.length&&!selection.length&&!wantsTechnical&&!topic('skills')||match.other.length&&!selection.length){
     const feature=role?11:evidence?13:5;
     if(!enabled(feature))return blocked();
     const title=role?t('Role requirements','চাকরির চাহিদা','Keperluan jawatan','नौकरी की आवश्यकताएँ'):
@@ -581,7 +664,7 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
       top.length?technicalFollow(top[0]):more);
   }
 
-  if((wantsTechnical||wantsDepth&&selection.length&&enabled(6))&&focus&&(selection.length||match.results.length||ranked[0]?.weight>=5)){
+  if((wantsTechnical||(wantsDepth||followUp||contextProject||evidence)&&selection.length&&enabled(6))&&focus&&(selection.length||match.results.length||ranked[0]?.weight>=5)){
     if(!enabled(6))return blocked();
     const key=/\b(security|secure|privacy)\b|নিরাপত্তা/.test(q)?'security':
       /\b(test|testing|verify)\b|পরীক্ষা|টেস্টিং/.test(q)?'testing':
@@ -590,21 +673,24 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
       /\broadmap\b/.test(q)?'roadmap':'approach';
     const body=rows([...new Set([
       wantsDepth&&focus.description,focus.architecture,
-      wantsDepth&&focus.challenge,detail(focus,key),key!=='outcome'&&focus.outcome,
-      wantsDepth&&focus.stack,wantsDepth&&key!=='testing'&&focus.testing&&join(t('Suggested check','পরীক্ষার প্রস্তাব','Ujian dicadangkan','सुझाया गया परीक्षण'),focus.testing),
+      wantsDepth&&focus.challenge,detail(focus,focus.id==='portfolio'&&['storage','security'].includes(key)?'approach':key),key!=='outcome'&&focus.outcome,
+      (wantsDepth||evidence||topic('skills'))&&focus.stack,wantsDepth&&key!=='testing'&&focus.testing&&join(t('Suggested check','পরীক্ষার প্রস্তাব','Ujian dicadangkan','सुझाया गया परीक्षण'),focus.testing),
       wantsDepth&&key!=='roadmap'&&focus.roadmap&&join(t('Planned','পরবর্তী পরিকল্পনা','Pelan','योजना'),focus.roadmap)
     ].filter(Boolean))]);
     return data(focus.title,body,[asLink(focus)],technicalFollow(focus),null,projectEvidence(focus));
   }
 
   if(!book)return blocked();
-  if(mentions.length||focus&&refer&&!roleSkills&&!topic('education')&&!topic('experience')&&!topic('achievements')&&!topic('contact')&&(!topic('skills')||/\bits\b|এর |এটা/.test(q))){
+  if(mentions.length||focus&&carry&&referenced.length&&!roleSkills&&!topic('education')&&!topic('experience')&&!topic('achievements')&&!topic('contact')&&(!topic('skills')||/\bits\b|এর |এটা/.test(q))){
     const x=focus;
     return data(x.title,rows(join(x.category,x.version),x.description,x.stack),[asLink(x)],technicalFollow(x),null,projectEvidence(x));
   }
   if(about&&p.internship&&/\b(internship|industrial training)\b|ইন্টার্নশিপ|ইন্ডাস্ট্রিয়াল ট্রেনিং/.test(q)&&!/\b(available|seeking|hiring|opportunities)\b/.test(q))return data(t('Industrial training','ইন্ডাস্ট্রিয়াল ট্রেনিং','Latihan industri','औद्योगिक प्रशिक्षण'),p.internship,[about],more);
   if(topic('availability')&&hasWork)return data(t('Availability','কাজের সুযোগ','Ketersediaan','उपलब्धता'),rows(p.availability,p.workLocations,p.opportunities),[contact],more);
-  if(topic('experience')&&!jobs.length)return miss();
+  if(topic('experience')&&!jobs.length){
+    if(!about||!p.internship)return miss();
+    return data(t('Training and project work','প্রশিক্ষণ ও প্রজেক্ট'),rows(p.internship,ordered.slice(0,3).map(x=>join(x.title,x.role,x.description))),[about,workLink],more,null,'',false,{kind:'experience',id:''});
+  }
   if(topic('experience')&&jobs.length)return data(t('Experience','অভিজ্ঞতা','Pengalaman','अनुभव'),rows(education(jobs)),[source('Experience',edition('experience'))],more);
   if((topic('skills')||roleSkills)&&skillLink){
     const stack=[...new Set(projects.flatMap(x=>line(x.stack).split(',').map(line).filter(Boolean)))];
@@ -622,7 +708,7 @@ export async function plan({question,history=[],priorSubject,content,articles=[]
       rows(top.map(x=>join(x.title,x.version,x.stack,short(x.description,130)))),false,{kind:'projects',id:''});
   }
   if(/\b(languages? spoken|speak|human languages?|spoken languages?|bahasa)\b|ভাষা|भाषा/.test(q)&&p.languages)return data(t('Languages','ভাষা','Bahasa','भाषाएँ'),p.languages,[about],more);
-  if(/\b(location|based|located|live|where is|lokasi|tinggal)\b|থাকেন|অবস্থান|ঠিকানা|कहाँ/.test(q)&&p.location)return data(t('Location','অবস্থান','Lokasi','स्थान'),p.location,[about],more);
+  if(/\b(location|based|located|live|where is|lokasi|tinggal)\b|থাকেন|কোথায় থাকে|অবস্থান|ঠিকানা|कहाँ/.test(q)&&p.location)return data(t('Location','অবস্থান','Lokasi','स्थान'),p.location,[about],more);
   const serviceRequest=/\b(?:services?|offers?|what does (?:he|rejvi) do)\b|সেবা|সার্ভিস|কী কাজ করে|কি কাজ করে/.test(q);
   const current=/\b(?:working on|currently|current focus|right now|doing now|these days)\b|এখন|বর্তমানে|এই মুহূর্তে/.test(q);
   const interests=/\b(?:hobbies|interests?|passions?)\b|আগ্রহ|শখ/.test(q);

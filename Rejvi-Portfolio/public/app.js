@@ -205,7 +205,7 @@ function maintenancePage(){const s=content.site,p=content.profile,logo=(s.logo&&
 function notFound(){return `<section class="wrap page-head"><h1>${esc(t('notFoundTitle'))}</h1><p>${esc(t('notFoundText'))}</p><a class="button primary" href="/" data-route>${esc(t('backHome'))}</a></section>`;}
 import {plate,seal} from './engravings.js';
 import {available,editions,forReaders} from './catalog.js';
-import {mountTools,githubPage} from './tools.js?v=2601';
+import {mountTools,githubPage} from './tools.js?v=28';
 import {mountCase,casePage,comparisonPage,skillsPage} from './cases.js';
 import {mountAcademic,academicPage} from './academic.js';
 

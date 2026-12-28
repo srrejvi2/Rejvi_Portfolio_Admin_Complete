@@ -379,7 +379,7 @@ export function pixelMark() {
 }
 
 // The location and Skip preference belong to this visitor, never to the public profile.
-const pixelHints = ['Ask me', 'Questions about my work?', 'Ask me about a project'];
+const pixelHints = ['Ask me', 'Drag to move · Tap to ask', 'Ask me about a project'];
 const pixelLocation = 'rejvi.pixel.position.v1', pixelWelcome = 'rejvi.pixel.welcome.v1';
 let nextHint = 0, hintIndex = 0, greeted = false, waved = false;
 let savedPoint, skipped = false;
@@ -397,9 +397,9 @@ function mountPixel(signal) {
   dock.setAttribute('translate', 'no');
   dock.innerHTML = `<button type="button" class="pixel-launch" data-assistant aria-label="Ask Pixel"
     aria-haspopup="dialog" aria-description="Drag or use the arrow keys to move Pixel. Press Home to reset."
-    title="Ask Pixel · Drag or use arrow keys to move · Home to reset">${pixelMark()}<span class="pixel-hint" aria-hidden="true">Ask me</span></button>
+    title="Ask Pixel · Drag or use arrow keys to move · Home to reset">${pixelMark()}<span class="pixel-hint" aria-hidden="true">Ask me · Drag to move</span></button>
     <div class="pixel-invite" hidden>
-      <button type="button" class="pixel-ask" data-assistant aria-haspopup="dialog">Ask me a question <span aria-hidden="true">↗</span><small>Drag Pixel to move</small></button>
+      <button type="button" class="pixel-ask" data-assistant aria-haspopup="dialog">Ask me a question <span aria-hidden="true">↗︎</span><small>Tap to chat · Drag to move</small></button>
       <button type="button" class="pixel-skip">Skip</button>
     </div>`;
   document.body.append(dock);
@@ -421,6 +421,23 @@ function mountPixel(signal) {
     clearTimeout(hideTimer);
     button.classList.remove('pixel-hello');
   }
+  // Visitors who dismissed the welcome can bring it back without clearing site data.
+  const tips = document.createElement('button');
+  tips.type = 'button';
+  tips.textContent = 'Show Pixel tips';
+  document.querySelector('#directory-panel [data-assistant]')?.after(tips);
+  tips.addEventListener('click', () => {
+    skipped = waved = false;
+    if (!preview) try { localStorage.removeItem(pixelWelcome); } catch {}
+    clearTimeout(hintTimer);
+    quiet();
+    dock.classList.remove('pixel-away','pixel-wave');
+    requestAnimationFrame(() => {
+      if (signal.aborted) return;
+      greet();
+      button.focus({preventScroll:true});
+    });
+  }, {signal});
   function greet() {
     if (document.hidden || signal.aborted || (skipped && greeted)) return;
     if (!root.classList.contains('introduced') || document.querySelector('dialog[open]') ||
@@ -476,7 +493,7 @@ function mountPixel(signal) {
     const gap = size + 10;
     const iw = invite.offsetWidth, ih = invite.offsetHeight;
     const boxes = [];
-    const travel = manual ? 120 : height;
+    const travel = manual ? Math.min(height, Math.max(120, size + ih + 16)) : height;
     const low = Math.max(0, y - travel - 20 - ih), high = y + size + travel + 20 + ih;
     if (!dragging) {
       for (const control of document.querySelectorAll(':is(#main,#footer) :is(a,button,input,textarea,select,summary,.feed-options,.subscribe-form .form-status)')) {
@@ -494,7 +511,21 @@ function mountPixel(signal) {
       const centered = clamp(xx+(size-iw)/2,width+size-iw);
       const options = [[beside,middle,side],[centered,yy-ih-10,'above'],[centered,yy+gap,'below']]
         .filter(([a,b]) => a >= 0 && b >= 0 && a+iw <= width+size+.5 && b+ih <= height+size+.5);
-      const free = options.find(([a,b]) => !busy(a,b,iw,ih));
+      let free = options.find(([a,b]) => !busy(a,b,iw,ih));
+      // Slide the invitation before moving a manually positioned robot.
+      if (manual && xx===x && yy===y && !invite.hidden && !free) {
+        adjust: for (let n=8; n<Math.max(iw,ih); n+=8) {
+          for (const [a,b,dir] of options) {
+            const lateral = dir === 'above' || dir === 'below';
+            for (const delta of [-n,n]) {
+              const px = lateral ? clamp(a+delta,width+size-iw) : a;
+              const py = lateral ? b : clamp(b+delta,height+size-ih);
+              if (px > xx+size+10 || px+iw < xx-10 || py > yy+size+10 || py+ih < yy-10) continue;
+              if (!busy(px,py,iw,ih)) { free = [px,py,dir]; break adjust; }
+            }
+          }
+        }
+      }
       return {x:xx,y:yy,bubble:free || options[0],clear:invite.hidden || !!free};
     };
     let best;
@@ -537,12 +568,14 @@ function mountPixel(signal) {
   function pointAt(x,y,area) {
     return {x:clamp(x,area.width)/(area.width || 1), y:clamp(y,area.height)/(area.height || 1)};
   }
-  button.addEventListener('pointerdown', e => {
-    if (pointer || !e.isPrimary || e.button !== 0) return;
+  // The invitation is a second drag handle, especially useful for touch and pen input.
+  dock.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('.pixel-launch,.pixel-ask');
+    if (!handle || pointer || !e.isPrimary || e.button !== 0) return;
     const box = button.getBoundingClientRect();
     pointer = {id:e.pointerId, x:e.clientX, y:e.clientY, left:box.left, top:box.top};
     ignoreClick = false;
-    button.setPointerCapture(e.pointerId);
+    handle.setPointerCapture(e.pointerId);
   }, {signal});
   function move(e) {
     if (pointer?.id !== e.pointerId) return;
@@ -556,7 +589,7 @@ function mountPixel(signal) {
     pointer.point = pointAt(pointer.left + dx - area.left,pointer.top + dy - area.top,area);
     schedule();
   }
-  button.addEventListener('pointermove',move,{signal});
+  dock.addEventListener('pointermove',move,{signal});
   function release(e) {
     if (pointer?.id !== e.pointerId) return;
     if (e.type === 'pointerup') {
@@ -567,8 +600,8 @@ function mountPixel(signal) {
     dock.classList.remove('pixel-dragging');
     schedule();
   }
-  for(const name of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(name,release,{signal});
-  button.addEventListener('click', e => {
+  for(const name of ['pointerup','pointercancel','lostpointercapture']) dock.addEventListener(name,release,{signal});
+  dock.addEventListener('click', e => {
     quiet();
     if (ignoreClick && e.detail !== 0) { e.preventDefault(); e.stopPropagation(); }
     ignoreClick = false;
@@ -599,6 +632,7 @@ function mountPixel(signal) {
     clearTimeout(hintTimer);
     cancelAnimationFrame(step);
     observer?.disconnect();
+    tips.remove();
     dock.remove();
   }, {once:true});
   schedule();
@@ -662,7 +696,7 @@ export function mountTools(content, articles, cleanup) {
         message.setAttribute('role', 'status');
         message.textContent = hasPixel ? 'Opening Pixel…' : 'Opening portfolio guide…';
         dialog.append(message);
-        import('./guide.js?v=2601').then(({mountGuide}) => {
+        import('./guide.js?v=28').then(({mountGuide}) => {
           if (!dialog.open || !dialog.isConnected) return;
           return mountGuide(dialog, content, articles, { preview, signal: life.signal });
         }).catch(() => {
